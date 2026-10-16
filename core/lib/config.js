@@ -19,6 +19,70 @@ function todoOr(schema) {
 const TIME_HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
+// BUILD.md 8.5: the only merge fields a template may use. "Unknown merge
+// fields fail validation at boot" — checked below, not at send time, so a
+// typo in venue.json is caught the moment the venue config loads, not the
+// first time a real customer would have seen a broken message.
+export const MERGE_FIELD_WHITELIST = ['name', 'ref', 'date', 'time', 'package', 'total', 'manage_url'];
+// Matches any {{token}}, not just whitelisted ones — a token containing a
+// digit or other character outside the whitelist's own naming style must
+// still be CAUGHT as unknown, not silently skipped and left as literal
+// "{{...}}" text in a message a real customer would see.
+const MERGE_FIELD_PATTERN = /\{\{\s*([^}\s]+)\s*\}\}/g;
+
+// The notification events BUILD.md 8.5 names. `edited`/`moved` have no
+// trigger yet (Phase 6 builds edit/move) — their templates still validate
+// now so a venue's full message set can be written once, but nothing
+// sends them until that phase exists (see DECISIONS.md).
+export const NOTIFICATION_EVENTS = [
+  'booking_confirmed',
+  'payment_failed',
+  'edited',
+  'moved',
+  'cancelled',
+  'refunded',
+  'reminder',
+  'late_payment_auto_refund',
+];
+
+const EmailTemplateSchema = z.object({ subject: z.string().min(1), body: z.string().min(1) });
+
+const NotificationEventTemplateSchema = z
+  .object({ sms: z.string().min(1).optional(), email: EmailTemplateSchema.optional() })
+  .strict()
+  .superRefine((t, ctx) => {
+    if (!t.sms && !t.email) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'a template needs at least one of "sms" or "email"' });
+    }
+  });
+
+const TemplatesSchema = z.object(Object.fromEntries(NOTIFICATION_EVENTS.map((event) => [event, NotificationEventTemplateSchema]))).strict();
+
+function checkMergeFields(str, ctx, path) {
+  for (const match of str.matchAll(MERGE_FIELD_PATTERN)) {
+    const field = match[1];
+    if (!MERGE_FIELD_WHITELIST.includes(field)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path, message: `unknown merge field "{{${field}}}" — allowed: ${MERGE_FIELD_WHITELIST.join(', ')}` });
+    }
+  }
+}
+
+// Scans every template string in a validated (non-"TODO") templates object
+// for merge fields outside the whitelist. Called from the top-level
+// superRefine, where ctx.addIssue paths are relative to the whole config.
+function checkAllTemplateMergeFields(templates, ctx) {
+  if (typeof templates === 'string') return; // "TODO" / "TODO(verify)..."
+  for (const event of NOTIFICATION_EVENTS) {
+    const t = templates[event];
+    if (!t) continue;
+    if (t.sms) checkMergeFields(t.sms, ctx, ['notifications', 'templates', event, 'sms']);
+    if (t.email) {
+      checkMergeFields(t.email.subject, ctx, ['notifications', 'templates', event, 'email', 'subject']);
+      checkMergeFields(t.email.body, ctx, ['notifications', 'templates', event, 'email', 'body']);
+    }
+  }
+}
+
 const WindowSchema = z
   .object({ from: z.string().regex(TIME_HHMM), to: z.string().regex(TIME_HHMM) })
   .superRefine((w, ctx) => {
@@ -150,10 +214,7 @@ const VenueConfigSchema = z
       sms: z.object({ enabled: z.boolean() }),
       email: z.object({ enabled: z.boolean() }),
       reminder_hours_before: z.array(z.number().int().positive()),
-      // Full template schema (and merge-field whitelist validation) is a
-      // Phase 5 concern (notify module). Phase 1 only needs the shape to
-      // round-trip; see DECISIONS.md.
-      templates: z.union([z.literal('TODO'), z.record(z.string(), z.unknown())]),
+      templates: todoOr(TemplatesSchema),
     }),
     theme: z.string().min(1),
     // Plain-English list of unresolved TODO(verify) items for this venue
@@ -209,6 +270,8 @@ const VenueConfigSchema = z
     if (cfg.payments.options.includes('deposit')) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['payments', 'options'], message: '"deposit" is reserved in the schema but not implemented in v1 — remove it from payments.options' });
     }
+
+    checkAllTemplateMergeFields(cfg.notifications.templates, ctx);
   });
 
 export function validateVenueConfig(rawConfig) {
@@ -283,6 +346,7 @@ const EnvSchema = z
     STRIPE_PUBLISHABLE_KEY: z.string().min(1).optional(),
     STRIPE_WEBHOOK_SECRET: z.string().min(1).optional(),
 
+    NOTIFY_ADAPTER: z.enum(['live', 'fake']).default('fake'),
     TWILIO_ACCOUNT_SID: z.string().min(1).optional(),
     TWILIO_AUTH_TOKEN: z.string().min(1).optional(),
     TWILIO_FROM_NUMBER: z.string().min(1).optional(),
@@ -321,6 +385,19 @@ const EnvSchema = z
       for (const key of ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET']) {
         if (!env[key]) {
           ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `${key} is required when PAYMENTS_ADAPTER=stripe` });
+        }
+      }
+    }
+    // Same pattern again: the fake notify adapter only logs, it never
+    // actually texts or emails anyone, so it must never be reachable from
+    // production either.
+    if (env.NODE_ENV === 'production' && env.NOTIFY_ADAPTER === 'fake') {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['NOTIFY_ADAPTER'], message: 'NOTIFY_ADAPTER=fake is not allowed when NODE_ENV=production' });
+    }
+    if (env.NOTIFY_ADAPTER === 'live') {
+      for (const key of ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM_NUMBER', 'SMTP_HOST', 'SMTP_FROM']) {
+        if (!env[key]) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `${key} is required when NOTIFY_ADAPTER=live` });
         }
       }
     }

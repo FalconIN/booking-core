@@ -107,7 +107,7 @@ describe('recordManualPayment', () => {
     const booking = await makeHeldBooking(ctx, '2026-11-02', '15:00');
     const adminActor = newStaffActor('admin');
 
-    const { payment, booking: updated } = await recordManualPayment(pool, {
+    const { payment, booking: updated } = await recordManualPayment(pool, ctx, {
       bookingId: booking.id, amountCents: booking.total_cents, method: 'cash', actorId: adminActor.uid, actorRole: 'admin', reason: 'paid at the counter',
     });
     assert.equal(payment.provider, 'manual');

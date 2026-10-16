@@ -134,6 +134,79 @@ describe('venue config schema', () => {
   });
 });
 
+function allTemplates(overrides = {}) {
+  const base = { sms: 'Hi {{name}}, your booking {{ref}} is confirmed for {{date}} {{time}}.' };
+  return {
+    booking_confirmed: base,
+    payment_failed: base,
+    edited: base,
+    moved: base,
+    cancelled: base,
+    refunded: base,
+    reminder: base,
+    late_payment_auto_refund: base,
+    ...overrides,
+  };
+}
+
+describe('notifications.templates (bug: unknown merge fields fail validation at boot)', () => {
+  test('"TODO" is still accepted (D0.1 placeholder escape hatch)', () => {
+    assert.doesNotThrow(() => validateVenueConfig(validConfig()));
+  });
+
+  test('accepts a full, valid template set using only whitelisted merge fields', () => {
+    const cfg = validConfig({ notifications: { sms: { enabled: true }, email: { enabled: true }, reminder_hours_before: [24], templates: allTemplates() } });
+    assert.doesNotThrow(() => validateVenueConfig(cfg));
+  });
+
+  test('accepts an email template alongside or instead of sms', () => {
+    const cfg = validConfig({
+      notifications: {
+        sms: { enabled: true }, email: { enabled: true }, reminder_hours_before: [24],
+        templates: allTemplates({ booking_confirmed: { email: { subject: 'Booking {{ref}} confirmed', body: 'See you {{date}} at {{time}}.' } } }),
+      },
+    });
+    assert.doesNotThrow(() => validateVenueConfig(cfg));
+  });
+
+  test('rejects an unknown merge field', () => {
+    const cfg = validConfig({
+      notifications: {
+        sms: { enabled: true }, email: { enabled: true }, reminder_hours_before: [24],
+        templates: allTemplates({ booking_confirmed: { sms: 'Hi {{customer_name}}, confirmed!' } }),
+      },
+    });
+    assert.throws(() => validateVenueConfig(cfg), /unknown merge field.*customer_name/);
+  });
+
+  test('rejects an unknown merge field inside an email body too', () => {
+    const cfg = validConfig({
+      notifications: {
+        sms: { enabled: true }, email: { enabled: true }, reminder_hours_before: [24],
+        templates: allTemplates({ refunded: { email: { subject: 'Refund issued', body: 'Your card {{card_last4}} was refunded.' } } }),
+      },
+    });
+    assert.throws(() => validateVenueConfig(cfg), /unknown merge field.*card_last4/);
+  });
+
+  test('rejects a template with neither sms nor email', () => {
+    const cfg = validConfig({
+      notifications: {
+        sms: { enabled: true }, email: { enabled: true }, reminder_hours_before: [24],
+        templates: allTemplates({ cancelled: {} }),
+      },
+    });
+    assert.throws(() => validateVenueConfig(cfg));
+  });
+
+  test('rejects a templates object missing a required event', () => {
+    const templates = allTemplates();
+    delete templates.reminder;
+    const cfg = validConfig({ notifications: { sms: { enabled: true }, email: { enabled: true }, reminder_hours_before: [24], templates } });
+    assert.throws(() => validateVenueConfig(cfg));
+  });
+});
+
 describe('env config', () => {
   function validEnv(overrides = {}) {
     return {
@@ -171,6 +244,12 @@ describe('env config', () => {
         PAYMENTS_ADAPTER: 'stripe',
         STRIPE_SECRET_KEY: 'sk_test_x',
         STRIPE_WEBHOOK_SECRET: 'whsec_x',
+        NOTIFY_ADAPTER: 'live',
+        TWILIO_ACCOUNT_SID: 'AC_x',
+        TWILIO_AUTH_TOKEN: 'tok_x',
+        TWILIO_FROM_NUMBER: '+64211234567',
+        SMTP_HOST: 'smtp.example.com',
+        SMTP_FROM: 'noreply@example.com',
       })
     );
     assert.equal(env.NODE_ENV, 'production');
@@ -181,6 +260,29 @@ describe('env config', () => {
       () => loadEnv(validEnv({ NODE_ENV: 'production', AUTH_ADAPTER: 'firebase', FIREBASE_PROJECT_ID: 'p', FIREBASE_CLIENT_EMAIL: 'a@b.com', FIREBASE_PRIVATE_KEY: 'k' })),
       /PAYMENTS_ADAPTER=fake is not allowed when NODE_ENV=production/
     );
+  });
+
+  test('rejects NOTIFY_ADAPTER=fake when NODE_ENV=production (notify-fake-refuses-production-boot)', () => {
+    assert.throws(
+      () =>
+        loadEnv(
+          validEnv({
+            NODE_ENV: 'production',
+            AUTH_ADAPTER: 'firebase',
+            FIREBASE_PROJECT_ID: 'p',
+            FIREBASE_CLIENT_EMAIL: 'a@b.com',
+            FIREBASE_PRIVATE_KEY: 'k',
+            PAYMENTS_ADAPTER: 'stripe',
+            STRIPE_SECRET_KEY: 'sk_x',
+            STRIPE_WEBHOOK_SECRET: 'whsec_x',
+          })
+        ),
+      /NOTIFY_ADAPTER=fake is not allowed when NODE_ENV=production/
+    );
+  });
+
+  test('rejects NOTIFY_ADAPTER=live missing Twilio/SMTP creds', () => {
+    assert.throws(() => loadEnv(validEnv({ NOTIFY_ADAPTER: 'live' })), /TWILIO_ACCOUNT_SID/);
   });
 
   test('rejects PAYMENTS_ADAPTER=stripe missing stripe keys', () => {

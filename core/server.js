@@ -15,6 +15,9 @@ import { registerHealthRoute, registerReadyRoute } from './modules/ops/index.js'
 import { createTimeService } from './lib/time.js';
 import { createPaymentAdapter } from './modules/payments/adapter.js';
 import { registerStripeWebhookRoute } from './api/webhooks/stripe.js';
+import { registerTwilioStatusRoute } from './api/webhooks/twilio.js';
+import { createEventBus } from './lib/events.js';
+import { wireNotifications } from './modules/notify/index.js';
 
 loadDotEnvIfPresent();
 
@@ -27,7 +30,9 @@ export async function createServer(rawEnv = process.env) {
   const paymentAdapter = createPaymentAdapter(env);
   const rateLimitTiers = buildRateLimitTiers();
   const time = createTimeService(venueConfig.venue.timezone);
-  const paymentsCtx = { config: venueConfig, time, configHash, logger };
+  const bus = createEventBus();
+  const paymentsCtx = { config: venueConfig, time, configHash, logger, bus };
+  wireNotifications(bus, pool, paymentsCtx);
 
   const app = express();
   app.disable('x-powered-by');
@@ -59,6 +64,9 @@ export async function createServer(rawEnv = process.env) {
   // the global express.json() below; body-parser's own "already parsed"
   // flag (req._body) stops json() from touching it again afterwards.
   app.use('/webhooks/stripe', express.raw({ type: 'application/json' }));
+  // Twilio status callbacks are application/x-www-form-urlencoded, signed
+  // over the parsed params (not a raw body) — see core/api/webhooks/twilio.js.
+  app.use('/webhooks/twilio-status', express.urlencoded({ extended: false }));
   app.use(express.json({ limit: '100kb' }));
 
   const routerFactory = createRouterFactory({ pool, authAdapter, rateLimitTiers });
@@ -68,12 +76,13 @@ export async function createServer(rawEnv = process.env) {
     connectionString: env.DATABASE_URL,
   });
   registerStripeWebhookRoute(routerFactory, { pool, ctx: paymentsCtx, adapter: paymentAdapter });
+  registerTwilioStatusRoute(routerFactory, { pool, authToken: env.TWILIO_AUTH_TOKEN_FOR_CALLBACKS ?? env.TWILIO_AUTH_TOKEN });
 
   app.use(routerFactory.expressRouter);
   app.use(notFoundMiddleware());
   app.use(errorHandlerMiddleware());
 
-  return { app, pool, logger, env, venueConfig, configHash, paymentAdapter };
+  return { app, pool, logger, env, venueConfig, configHash, paymentAdapter, bus };
 }
 
 async function main() {

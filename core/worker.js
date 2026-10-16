@@ -1,7 +1,10 @@
 // Background job runner. Safe to run more than one instance: every claim is
 // a row lock (FOR UPDATE SKIP LOCKED), never in-memory state (hard rule 5).
 //
-// Phase 3 adds sweepExpiredHolds(); Phase 5 adds notify.sendDue().
+// Deliberately has no event bus of its own: notify.enqueue() happens in the
+// web process (server.js), reacting to events there; this process only
+// ever reads notifications_outbox back out, via the table — the durable,
+// cross-process hand-off the outbox pattern exists for.
 
 import { pathToFileURL } from 'node:url';
 import { loadDotEnvIfPresent } from './lib/env-file.js';
@@ -10,6 +13,8 @@ import { createLogger } from './lib/log.js';
 import { createPool, healthCheck } from './lib/db.js';
 import { createTimeService } from './lib/time.js';
 import { sweepExpiredHolds } from './modules/booking/holds.js';
+import { createNotifyAdapters } from './modules/notify/adapter.js';
+import { sendDue, sendDueReminders } from './modules/notify/index.js';
 
 loadDotEnvIfPresent();
 
@@ -17,10 +22,12 @@ const POLL_INTERVAL_MS = 5000;
 
 export async function createWorker(rawEnv = process.env) {
   const env = loadEnv(rawEnv);
-  const { config: venueConfig } = loadVenueConfig(env.VENUE_SLUG);
+  const { config: venueConfig, configHash } = loadVenueConfig(env.VENUE_SLUG);
   const logger = createLogger({ level: env.LOG_LEVEL, name: 'booking-core-worker' });
   const pool = createPool({ connectionString: env.DATABASE_URL });
   const time = createTimeService(venueConfig.venue.timezone);
+  const notifyAdapters = createNotifyAdapters(env);
+  const notifyCtx = { config: venueConfig, time, configHash, logger };
 
   let stopped = false;
   let timer = null;
@@ -30,7 +37,12 @@ export async function createWorker(rawEnv = process.env) {
     try {
       const expiredIds = await sweepExpiredHolds(pool, time);
       if (expiredIds.length > 0) logger.info({ count: expiredIds.length }, 'swept expired holds');
-      // Phase 5: await notify.sendDue(pool);
+
+      const reminderCount = await sendDueReminders(pool, notifyCtx);
+      if (reminderCount > 0) logger.info({ count: reminderCount }, 'queued reminder notifications');
+
+      const { sent, failed, claimed } = await sendDue(pool, notifyAdapters);
+      if (claimed > 0) logger.info({ sent, failed, claimed }, 'processed outbox notifications');
     } catch (err) {
       logger.error({ err }, 'worker tick failed');
     } finally {

@@ -63,6 +63,15 @@ function buildMetadata(booking) {
   return { booking_ref: booking.ref, booking_id: booking.id };
 }
 
+// Fire-and-forget: ctx.bus is optional (callers/tests that don't pass one
+// just skip notifications entirely), and emit() itself never throws or
+// blocks on a listener (core/lib/events.js). Always called AFTER the
+// triggering transaction has committed — never from inside one — so a
+// notify-side failure structurally cannot roll back a payment/booking change.
+function emit(ctx, event, payload) {
+  ctx.bus?.emit(event, payload);
+}
+
 // payments.provider is constrained to ('stripe', 'manual') — the fake
 // adapter impersonates Stripe's shape (same intent/refund objects, same
 // status strings), so a payment it records is a "stripe" payment as far as
@@ -172,7 +181,7 @@ export async function createAdjustmentIntent(pool, ctx, adapter, bookingId, amou
 // refunded — checked here (fail fast, before any adapter call) and again
 // inside booking.applyRefund (defense in depth, same pattern as the DB
 // exclusion constraint backing the application-level capacity check).
-export async function createRefund(pool, ctx, adapter, { bookingId, amountCents, reason, actorId = null }) {
+export async function createRefund(pool, ctx, adapter, { bookingId, amountCents, reason, actorId = null, notifyEvent = 'payment.refunded' }) {
   if (!Number.isInteger(amountCents) || amountCents <= 0) throw badRequest('refund amount must be a positive integer number of cents');
 
   let refundedIntentRef = null;
@@ -213,14 +222,15 @@ export async function createRefund(pool, ctx, adapter, { bookingId, amountCents,
   });
 
   await refreshIntentDescription(pool, ctx, adapter, bookingId, refundedIntentRef);
+  if (notifyEvent) emit(ctx, notifyEvent, { bookingId, amountCents, refundId: result.refund.id });
   return result;
 }
 
 // Cash, EFTPOS, bank transfer (BUILD.md 8.3) — no Stripe call, admin-recorded.
-export async function recordManualPayment(pool, { bookingId, amountCents, method, actorId = null, actorRole = 'admin', reason = null }) {
+export async function recordManualPayment(pool, ctx, { bookingId, amountCents, method, actorId = null, actorRole = 'admin', reason = null }) {
   if (!Number.isInteger(amountCents) || amountCents <= 0) throw badRequest('manual payment amount must be a positive integer number of cents');
 
-  return withTransaction(pool, async (client) => {
+  const result = await withTransaction(pool, async (client) => {
     const { rows: inserted } = await client.query(
       `INSERT INTO payments (id, booking_id, kind, provider, provider_ref, amount_cents, status, method, idempotency_key)
          VALUES ($1, $2, 'manual', 'manual', NULL, $3, 'succeeded', $4, NULL) RETURNING *`,
@@ -234,6 +244,9 @@ export async function recordManualPayment(pool, { bookingId, amountCents, method
     );
     return { payment: inserted[0], booking };
   });
+
+  if (result.booking.state === 'confirmed') emit(ctx, 'booking.confirmed', { bookingId });
+  return result;
 }
 
 // --- Webhooks (BUILD.md 8.3) -------------------------------------------------
@@ -257,7 +270,9 @@ export async function handleWebhookEvent(pool, ctx, adapter, rawBody, signatureH
     await pool.query('UPDATE stripe_events SET processed_at = now() WHERE event_id = $1', [event.id]);
     return { deduped: false, eventId: event.id, type: event.type };
   } catch (err) {
-    await pool.query('UPDATE stripe_events SET error = $1 WHERE event_id = $2', [String(err?.message ?? err), event.id]);
+    const message = String(err?.message ?? err);
+    await pool.query('UPDATE stripe_events SET error = $1 WHERE event_id = $2', [message, event.id]);
+    emit(ctx, 'admin.alert', { subject: 'Stripe webhook processing failed', body: `Event ${event.id} (${event.type}) failed to process: ${message}. Stripe will retry.` });
     throw err;
   }
 }
@@ -268,7 +283,7 @@ async function dispatchEvent(pool, ctx, adapter, event) {
     case 'payment_intent.succeeded':
       return handleIntentSucceeded(pool, ctx, adapter, object);
     case 'payment_intent.payment_failed':
-      return handleIntentFailed(pool, object);
+      return handleIntentFailed(pool, ctx, object);
     case 'payment_intent.processing':
       return handleIntentProcessing(pool, object);
     case 'payment_intent.canceled':
@@ -297,6 +312,7 @@ async function handleIntentSucceeded(pool, ctx, adapter, intent) {
   try {
     await withTransaction(pool, (client) => confirmBookingForPayment(client, bookingId, { paidCents: intent.amount }));
     await refreshIntentDescription(pool, ctx, adapter, bookingId, intent.id);
+    emit(ctx, 'booking.confirmed', { bookingId });
     return;
   } catch (err) {
     if (err.code !== ErrorCodes.ILLEGAL_TRANSITION) throw err;
@@ -306,20 +322,24 @@ async function handleIntentSucceeded(pool, ctx, adapter, intent) {
   // happened) by the time the payment succeeded.
   const result = await confirmOrReleaseLatePayment(pool, ctx, bookingId, { paidCents: intent.amount });
   if (result.outcome === 'refund_required') {
-    await createRefund(pool, ctx, adapter, { bookingId, amountCents: intent.amount, reason: 'late payment — slot no longer available', actorId: null });
-    (ctx.logger ?? console).error?.(`ALERT: auto-refunded a late payment for booking ${bookingId} — the slot was no longer available when payment succeeded.`);
+    await createRefund(pool, ctx, adapter, { bookingId, amountCents: intent.amount, reason: 'late payment — slot no longer available', actorId: null, notifyEvent: 'payment.late_refund' });
+    const logger = ctx.logger ?? console;
+    (logger.error ?? console.error)(`ALERT: auto-refunded a late payment for booking ${bookingId} — the slot was no longer available when payment succeeded.`);
+    emit(ctx, 'admin.alert', { subject: 'Late payment auto-refunded', body: `Booking ${bookingId} was auto-refunded ${intent.amount} cents — the slot was no longer available when payment succeeded.` });
   } else {
     await refreshIntentDescription(pool, ctx, adapter, bookingId, intent.id);
+    emit(ctx, 'booking.confirmed', { bookingId });
   }
 }
 
 // A declined attempt does not release the hold (see DECISIONS.md D4.1) —
 // the customer can still retry on the same PaymentIntent/Payment Element.
-async function handleIntentFailed(pool, intent) {
+async function handleIntentFailed(pool, ctx, intent) {
   const bookingId = intent.metadata?.booking_id;
   if (!bookingId) return;
   await pool.query(`UPDATE payments SET status = $1 WHERE provider_ref = $2`, [intent.status ?? 'requires_payment_method', intent.id]);
   await withTransaction(pool, (client) => markBookingPaymentStatus(client, bookingId, 'failed'));
+  emit(ctx, 'payment.failed', { bookingId });
 }
 
 async function handleIntentProcessing(pool, intent) {
@@ -339,6 +359,7 @@ async function handleIntentCanceled(pool, ctx, adapter, intent) {
   await pool.query(`UPDATE payments SET status = 'canceled' WHERE provider_ref = $1`, [intent.id]);
   await withTransaction(pool, (client) => releaseBookingForCanceledPayment(client, bookingId, 'payment canceled'));
   await refreshIntentDescription(pool, ctx, adapter, bookingId, intent.id);
+  emit(ctx, 'booking.canceled', { bookingId });
 }
 
 // Reconciles refunds initiated directly from the Stripe Dashboard (ones our
@@ -367,8 +388,8 @@ async function handleChargeRefunded(pool, charge) {
 async function handleDisputeCreated(pool, ctx, dispute) {
   const { rows } = await pool.query('SELECT * FROM payments WHERE provider_ref = $1', [dispute.payment_intent]);
   const payment = rows[0];
-  // TODO(verify): Phase 5's notify module (admin alerts) doesn't exist yet
-  // — this logs loudly in the meantime rather than silently doing nothing.
+  const body = `A dispute was opened on payment_intent ${dispute.payment_intent}${payment ? ` (booking ${payment.booking_id})` : ''}: ${dispute.reason}`;
   const logger = ctx.logger ?? console;
-  (logger.error ?? console.error)(`ALERT: Stripe dispute created on payment_intent ${dispute.payment_intent}${payment ? ` (booking ${payment.booking_id})` : ''}: ${dispute.reason}`);
+  (logger.error ?? console.error)(`ALERT: ${body}`);
+  emit(ctx, 'admin.alert', { subject: 'Stripe dispute created', body });
 }
