@@ -168,9 +168,23 @@ describe('env config', () => {
         FIREBASE_PROJECT_ID: 'proj',
         FIREBASE_CLIENT_EMAIL: 'a@b.com',
         FIREBASE_PRIVATE_KEY: 'key',
+        PAYMENTS_ADAPTER: 'stripe',
+        STRIPE_SECRET_KEY: 'sk_test_x',
+        STRIPE_WEBHOOK_SECRET: 'whsec_x',
       })
     );
     assert.equal(env.NODE_ENV, 'production');
+  });
+
+  test('rejects PAYMENTS_ADAPTER=fake when NODE_ENV=production (payments-fake-refuses-production-boot)', () => {
+    assert.throws(
+      () => loadEnv(validEnv({ NODE_ENV: 'production', AUTH_ADAPTER: 'firebase', FIREBASE_PROJECT_ID: 'p', FIREBASE_CLIENT_EMAIL: 'a@b.com', FIREBASE_PRIVATE_KEY: 'k' })),
+      /PAYMENTS_ADAPTER=fake is not allowed when NODE_ENV=production/
+    );
+  });
+
+  test('rejects PAYMENTS_ADAPTER=stripe missing stripe keys', () => {
+    assert.throws(() => loadEnv(validEnv({ PAYMENTS_ADAPTER: 'stripe' })), /STRIPE_SECRET_KEY/);
   });
 
   test('rejects AUTH_ADAPTER=firebase missing firebase creds', () => {

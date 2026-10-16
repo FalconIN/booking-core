@@ -278,6 +278,7 @@ const EnvSchema = z
     FIREBASE_CLIENT_EMAIL: z.string().min(1).optional(),
     FIREBASE_PRIVATE_KEY: z.string().min(1).optional(),
 
+    PAYMENTS_ADAPTER: z.enum(['stripe', 'fake']).default('fake'),
     STRIPE_SECRET_KEY: z.string().min(1).optional(),
     STRIPE_PUBLISHABLE_KEY: z.string().min(1).optional(),
     STRIPE_WEBHOOK_SECRET: z.string().min(1).optional(),
@@ -306,6 +307,20 @@ const EnvSchema = z
       for (const key of ['FIREBASE_PROJECT_ID', 'FIREBASE_CLIENT_EMAIL', 'FIREBASE_PRIVATE_KEY']) {
         if (!env[key]) {
           ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `${key} is required when AUTH_ADAPTER=firebase` });
+        }
+      }
+    }
+    // Mirrors the AUTH_ADAPTER=dev guard: the fake payment adapter never
+    // talks to a real bank, so it must never be reachable from production
+    // (BUILD.md section 0: "Never use real credentials ... or the built-in
+    // fake", implying the fake is a local/test-only substitute for Stripe).
+    if (env.NODE_ENV === 'production' && env.PAYMENTS_ADAPTER === 'fake') {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['PAYMENTS_ADAPTER'], message: 'PAYMENTS_ADAPTER=fake is not allowed when NODE_ENV=production' });
+    }
+    if (env.PAYMENTS_ADAPTER === 'stripe') {
+      for (const key of ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET']) {
+        if (!env[key]) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `${key} is required when PAYMENTS_ADAPTER=stripe` });
         }
       }
     }

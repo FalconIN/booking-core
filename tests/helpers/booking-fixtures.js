@@ -97,6 +97,9 @@ export function newStaffActor(role = 'admin') {
 // connection string instead. Pass a pool built from TEST_MIGRATE_DATABASE_URL.
 export async function cleanupBookings(migratePool, bookingIds) {
   if (bookingIds.length === 0) return;
+  await migratePool.query('DELETE FROM refunds WHERE payment_id IN (SELECT id FROM payments WHERE booking_id = ANY($1::uuid[]))', [bookingIds]);
+  await migratePool.query('DELETE FROM payments WHERE booking_id = ANY($1::uuid[])', [bookingIds]);
+  await migratePool.query('DELETE FROM audit_log WHERE entity = $1 AND entity_id = ANY($2::uuid[])', ['bookings', bookingIds]);
   await migratePool.query('DELETE FROM booking_items WHERE booking_id = ANY($1::uuid[])', [bookingIds]);
   await migratePool.query('DELETE FROM booking_consumption WHERE booking_id = ANY($1::uuid[])', [bookingIds]);
   await migratePool.query('DELETE FROM bookings WHERE id = ANY($1::uuid[])', [bookingIds]);

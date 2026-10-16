@@ -12,10 +12,11 @@
 import { createHash } from 'node:crypto';
 import { newId, newBookingRef } from '../../lib/ids.js';
 import { getPackage, price, isSlotOfferable } from '../catalogue/index.js';
-import { badRequest, forbidden, conflict, rateLimited, AppError, ErrorCodes } from '../../lib/errors.js';
+import { badRequest, forbidden, conflict, rateLimited, notFound, AppError, ErrorCodes } from '../../lib/errors.js';
 import { withTransaction, lockResourcesInOrder } from '../../lib/db.js';
 import { resolveConsumption, bufferedRange, assertCapacityAvailable } from './capacity.js';
 import { lazilyExpireHolds } from './holds.js';
+import { transition } from './state-machine.js';
 import { findOrCreateCustomerByAuthUid, createWalkInCustomer, getCustomerById } from '../customers/index.js';
 import { checkRateLimit, buildRateLimitTiers } from '../../api/middleware/rate-limit.js';
 
@@ -223,6 +224,190 @@ export async function requestHold(pool, ctx, input, actor, context = {}) {
     ['bookings', input.idempotencyKey, requestHash, JSON.stringify(result)]
   );
   return result;
+}
+
+// --- Payment-triggered transitions (BUILD.md 8.3) --------------------------
+// The payments module owns the `payments`/`refunds`/`stripe_events` tables,
+// but `bookings` belongs to this module — so payments calls through these
+// functions rather than writing bookings itself ("modules own their
+// tables"). Every one of these takes a `client` (not a pool) so the caller
+// can run it inside the SAME transaction as its own webhook/payment-row
+// writes: the booking confirmation and the payment that caused it must
+// commit together or not at all.
+
+// Idempotent: a replayed payment_intent.succeeded for an already-confirmed
+// booking (same paid amount) is a safe no-op, not an error — webhook
+// handlers must be safe to run twice (BUILD.md 8.3).
+export async function confirmBookingForPayment(client, bookingId, { paidCents }) {
+  const { rows } = await client.query('SELECT * FROM bookings WHERE id = $1 FOR UPDATE', [bookingId]);
+  const booking = rows[0];
+  if (!booking) throw notFound('booking not found');
+
+  if (booking.state === 'confirmed' && booking.paid_cents === paidCents) {
+    return booking;
+  }
+  if (booking.state !== 'confirmed') {
+    transition(booking.state, 'CONFIRM'); // throws ILLEGAL_TRANSITION if this booking can't be confirmed from here
+  }
+
+  const { rows: updated } = await client.query(
+    `UPDATE bookings SET state = 'confirmed', payment_status = 'paid', paid_cents = $1,
+        confirmed_at = COALESCE(confirmed_at, now()), updated_at = now(), version = version + 1
+      WHERE id = $2 RETURNING *`,
+    [paidCents, bookingId]
+  );
+  return updated[0];
+}
+
+// A PaymentIntent reaching a terminal, non-retryable failure (canceled)
+// releases the hold immediately (BUILD.md 8.2: "Holds are released
+// immediately on payment failure, cancellation and explicit abandon").
+// A merely-declined attempt (payment_intent.payment_failed) does NOT come
+// through here — see DECISIONS.md D4.1 for why that's handled by
+// markBookingPaymentStatus instead, without releasing the hold.
+export async function releaseBookingForCanceledPayment(client, bookingId, reason = 'payment canceled') {
+  const { rows } = await client.query('SELECT * FROM bookings WHERE id = $1 FOR UPDATE', [bookingId]);
+  const booking = rows[0];
+  if (!booking) throw notFound('booking not found');
+
+  if (['cancelled', 'expired', 'completed', 'no_show'].includes(booking.state)) {
+    return booking; // already terminal — idempotent no-op for a replayed event
+  }
+  const nextState = transition(booking.state, 'CANCEL');
+
+  const { rows: updated } = await client.query(
+    `UPDATE bookings SET state = $1, payment_status = 'failed', cancelled_at = now(), cancel_reason = $2,
+        updated_at = now(), version = version + 1
+      WHERE id = $3 RETURNING *`,
+    [nextState, reason, bookingId]
+  );
+  await client.query('UPDATE booking_consumption SET active = false WHERE booking_id = $1', [bookingId]);
+  return updated[0];
+}
+
+// For payment_status-only transitions that don't change bookings.state at
+// all (a declined attempt, or an intent moving to "processing" during an
+// Afterpay redirect).
+export async function markBookingPaymentStatus(clientOrPool, bookingId, paymentStatus) {
+  const { rows } = await clientOrPool.query(
+    `UPDATE bookings SET payment_status = $1, updated_at = now(), version = version + 1 WHERE id = $2 RETURNING *`,
+    [paymentStatus, bookingId]
+  );
+  if (!rows[0]) throw notFound('booking not found');
+  return rows[0];
+}
+
+// A manual (cash/EFTPOS/bank transfer) or Stripe payment landing against a
+// booking. Increments paid_cents; if that now covers the total, confirms a
+// still-held booking in the same update (so a manual "mark as paid" during
+// a phone booking doesn't need a second round trip).
+export async function applyManualPayment(client, bookingId, amountCents) {
+  const { rows } = await client.query('SELECT * FROM bookings WHERE id = $1 FOR UPDATE', [bookingId]);
+  const booking = rows[0];
+  if (!booking) throw notFound('booking not found');
+
+  const newPaid = booking.paid_cents + amountCents;
+  const fullyPaid = newPaid >= booking.total_cents;
+
+  if (fullyPaid && booking.state === 'held') {
+    const nextState = transition(booking.state, 'CONFIRM');
+    const { rows: updated } = await client.query(
+      `UPDATE bookings SET paid_cents = $1, payment_status = 'paid', state = $2,
+          confirmed_at = COALESCE(confirmed_at, now()), updated_at = now(), version = version + 1
+        WHERE id = $3 RETURNING *`,
+      [newPaid, nextState, bookingId]
+    );
+    return updated[0];
+  }
+
+  const paymentStatus = fullyPaid ? 'paid' : newPaid > 0 ? 'processing' : booking.payment_status;
+  const { rows: updated } = await client.query(
+    `UPDATE bookings SET paid_cents = $1, payment_status = $2, updated_at = now(), version = version + 1 WHERE id = $3 RETURNING *`,
+    [newPaid, paymentStatus, bookingId]
+  );
+  return updated[0];
+}
+
+// Refund amount can never exceed what was paid minus what was already
+// refunded (defense in depth — payments.createRefund already checks this
+// before calling Stripe at all, this is the second, DB-transaction-backed
+// check on the same invariant).
+export async function applyRefund(client, bookingId, amountCents) {
+  const { rows } = await client.query('SELECT * FROM bookings WHERE id = $1 FOR UPDATE', [bookingId]);
+  const booking = rows[0];
+  if (!booking) throw notFound('booking not found');
+
+  const available = booking.paid_cents - booking.refunded_cents;
+  if (amountCents > available) {
+    throw conflict('CONFLICT', `refund amount ${amountCents} exceeds available ${available} (paid ${booking.paid_cents}, already refunded ${booking.refunded_cents})`);
+  }
+  const newRefunded = booking.refunded_cents + amountCents;
+  const paymentStatus = newRefunded === booking.paid_cents ? 'refunded' : 'partially_refunded';
+
+  const { rows: updated } = await client.query(
+    `UPDATE bookings SET refunded_cents = $1, payment_status = $2, updated_at = now(), version = version + 1 WHERE id = $3 RETURNING *`,
+    [newRefunded, paymentStatus, bookingId]
+  );
+  return updated[0];
+}
+
+// Bug 19 — late payment: a payment succeeded after the hold had already
+// expired (or expires in the same race). Re-check capacity for this
+// booking's own slot, excluding its own consumption, against CURRENT
+// config (deliberately not the booking's frozen pricing_snapshot — "is the
+// slot still physically free" is a live fact about the venue, not a price).
+// If still free, confirm it. If not, the caller (payments module) must
+// refund in full and alert admin — this function only decides which one
+// applies and leaves the booking in the right state for the booking side
+// of the matter.
+export async function confirmOrReleaseLatePayment(pool, ctx, bookingId, { paidCents }) {
+  const { config, time } = ctx;
+  return withTransaction(pool, async (client) => {
+    const { rows } = await client.query('SELECT * FROM bookings WHERE id = $1 FOR UPDATE', [bookingId]);
+    const booking = rows[0];
+    if (!booking) throw notFound('booking not found');
+
+    const pkg = getPackage(config, booking.package_key);
+    const requirements = pkg ? resolveConsumption(config, pkg, booking.guests_total) : [];
+    const range = pkg ? bufferedRange(booking.starts_at, booking.ends_at, pkg.buffer_before_min, pkg.buffer_after_min, time) : null;
+
+    await lockResourcesInOrder(client, requirements.map((r) => r.resourceKey));
+    await lazilyExpireHolds(client, time);
+
+    let stillAvailable = false;
+    if (pkg) {
+      try {
+        await assertCapacityAvailable(client, { requirements, range, excludeBookingId: bookingId });
+        stillAvailable = true;
+      } catch (err) {
+        if (err.code !== 'SLOT_UNAVAILABLE') throw err;
+      }
+    }
+
+    if (stillAvailable) {
+      // The sweeper or the lazy-expiry above may already have deactivated
+      // this booking's own consumption rows (and/or flipped its state to
+      // 'expired') — reclaim the slot and confirm.
+      await client.query('UPDATE booking_consumption SET active = true WHERE booking_id = $1', [bookingId]);
+      const confirmed = await confirmBookingForPayment(client, bookingId, { paidCents });
+      return { outcome: 'confirmed', booking: confirmed };
+    }
+
+    await client.query('UPDATE booking_consumption SET active = false WHERE booking_id = $1', [bookingId]);
+    // Record that the money WAS captured (paid_cents reflects what Stripe
+    // actually took, independent of whether the booking got confirmed) so
+    // the refund the caller is about to issue passes the
+    // refund-never-exceeds-paid check instead of looking like a refund
+    // against a booking that was never paid.
+    await client.query(
+      `UPDATE bookings SET state = CASE WHEN state = 'held' THEN 'expired' ELSE state END,
+          paid_cents = $2, payment_status = 'paid', updated_at = now(), version = version + 1
+        WHERE id = $1`,
+      [bookingId, paidCents]
+    );
+    const { rows: finalRows } = await client.query('SELECT * FROM bookings WHERE id = $1', [bookingId]);
+    return { outcome: 'refund_required', booking: finalRows[0] };
+  });
 }
 
 export { transition, BOOKING_STATES, BOOKING_EVENTS } from './state-machine.js';

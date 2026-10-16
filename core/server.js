@@ -12,6 +12,9 @@ import { createRouterFactory } from './api/router.js';
 import { buildRateLimitTiers } from './api/middleware/rate-limit.js';
 import { createAuthAdapter } from './modules/customers/auth/index.js';
 import { registerHealthRoute, registerReadyRoute } from './modules/ops/index.js';
+import { createTimeService } from './lib/time.js';
+import { createPaymentAdapter } from './modules/payments/adapter.js';
+import { registerStripeWebhookRoute } from './api/webhooks/stripe.js';
 
 loadDotEnvIfPresent();
 
@@ -21,7 +24,10 @@ export async function createServer(rawEnv = process.env) {
   const logger = createLogger({ level: env.LOG_LEVEL });
   const pool = createPool({ connectionString: env.DATABASE_URL });
   const authAdapter = createAuthAdapter(env);
+  const paymentAdapter = createPaymentAdapter(env);
   const rateLimitTiers = buildRateLimitTiers();
+  const time = createTimeService(venueConfig.venue.timezone);
+  const paymentsCtx = { config: venueConfig, time, configHash, logger };
 
   const app = express();
   app.disable('x-powered-by');
@@ -47,6 +53,12 @@ export async function createServer(rawEnv = process.env) {
     })
   );
   app.use(requestLoggingMiddleware(logger));
+  // Stripe webhook signature verification needs the raw, untouched request
+  // body (docs.stripe.com/webhooks: "Any manipulation to the raw body ...
+  // causes the verification to fail"). Mounted on this exact path BEFORE
+  // the global express.json() below; body-parser's own "already parsed"
+  // flag (req._body) stops json() from touching it again afterwards.
+  app.use('/webhooks/stripe', express.raw({ type: 'application/json' }));
   app.use(express.json({ limit: '100kb' }));
 
   const routerFactory = createRouterFactory({ pool, authAdapter, rateLimitTiers });
@@ -55,12 +67,13 @@ export async function createServer(rawEnv = process.env) {
     allowlistIps: (env.READY_ALLOWLIST_IPS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
     connectionString: env.DATABASE_URL,
   });
+  registerStripeWebhookRoute(routerFactory, { pool, ctx: paymentsCtx, adapter: paymentAdapter });
 
   app.use(routerFactory.expressRouter);
   app.use(notFoundMiddleware());
   app.use(errorHandlerMiddleware());
 
-  return { app, pool, logger, env, venueConfig, configHash };
+  return { app, pool, logger, env, venueConfig, configHash, paymentAdapter };
 }
 
 async function main() {
