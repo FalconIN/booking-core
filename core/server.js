@@ -20,6 +20,8 @@ import { createEventBus } from './lib/events.js';
 import { wireNotifications } from './modules/notify/index.js';
 import { registerAdminRoutes } from './api/routes/admin.js';
 import { registerCustomerBookingRoutes } from './api/routes/customer.js';
+import { registerPublicRoutes } from './api/routes/public.js';
+import { registerDevRoutes } from './api/routes/dev.js';
 
 loadDotEnvIfPresent();
 
@@ -73,6 +75,14 @@ export async function createServer(rawEnv = process.env) {
 
   // Admin SPA assets are static and carry no data; every byte of data they
   // show comes from /api/admin/* which is staff/admin-authenticated.
+  // Customer flow (shared, themed), the venue's own theme + site, and shared
+  // UI helpers. All static; the active venue is fixed by VENUE_SLUG.
+  const webDir = (...p) => fileURLToPath(new URL(`./web/${p.join('/')}`, import.meta.url));
+  const venueDir = (...p) => fileURLToPath(new URL(`../venues/${env.VENUE_SLUG}/${p.join('/')}`, import.meta.url));
+  app.use('/app', express.static(webDir('app'), { index: 'index.html' }));
+  app.use('/core-web', express.static(webDir('.')));
+  app.use('/theme', express.static(venueDir('theme')));
+  app.use('/', express.static(venueDir('site'), { index: 'index.html' }));
   app.use('/admin', express.static(fileURLToPath(new URL('./web/admin', import.meta.url)), { index: 'index.html' }));
 
   const routerFactory = createRouterFactory({ pool, authAdapter, rateLimitTiers });
@@ -84,7 +94,18 @@ export async function createServer(rawEnv = process.env) {
   registerStripeWebhookRoute(routerFactory, { pool, ctx: paymentsCtx, adapter: paymentAdapter });
   registerTwilioStatusRoute(routerFactory, { pool, authToken: env.TWILIO_AUTH_TOKEN_FOR_CALLBACKS ?? env.TWILIO_AUTH_TOKEN });
   registerAdminRoutes(routerFactory, { pool, ctx: paymentsCtx, adapter: paymentAdapter });
-  registerCustomerBookingRoutes(routerFactory, { pool, ctx: paymentsCtx });
+  registerCustomerBookingRoutes(routerFactory, { pool, ctx: paymentsCtx, adapter: paymentAdapter });
+  registerDevRoutes(routerFactory, { pool, ctx: paymentsCtx, adapter: paymentAdapter, nodeEnv: env.NODE_ENV });
+  registerPublicRoutes(routerFactory, {
+    pool,
+    ctx: paymentsCtx,
+    clientConfig: {
+      authAdapter: env.AUTH_ADAPTER,
+      paymentsAdapter: env.PAYMENTS_ADAPTER,
+      stripePublishableKey: env.STRIPE_PUBLISHABLE_KEY,
+      firebaseWebConfig: env.FIREBASE_WEB_CONFIG ? JSON.parse(env.FIREBASE_WEB_CONFIG) : null,
+    },
+  });
 
   app.use(routerFactory.expressRouter);
   app.use(notFoundMiddleware());

@@ -7,6 +7,7 @@
 
 import { z } from 'zod';
 import { notFound } from '../../lib/errors.js';
+import { createOrReuseIntent, createRefund } from '../../modules/payments/index.js';
 import { requestHold, quoteEdit, editBooking, quoteCancel, cancelBooking } from '../../modules/booking/index.js';
 
 const IdParam = z.object({ id: z.string().uuid() }).strict();
@@ -43,7 +44,7 @@ async function getOwnBookingOr404(pool, bookingId, actor) {
   return rows[0];
 }
 
-export function registerCustomerBookingRoutes(router, { pool, ctx }) {
+export function registerCustomerBookingRoutes(router, { pool, ctx, adapter }) {
   router.post('/api/bookings', { auth: 'customer', rateLimitTier: 'hold', schema: { body: CreateBookingSchema } }, async (req, res) => {
     const result = await requestHold(pool, ctx, { ...req.body, source: 'web' }, req.actor, { ip: req.ip });
     res.status(201).json(result);
@@ -59,7 +60,31 @@ export function registerCustomerBookingRoutes(router, { pool, ctx }) {
 
   router.get('/api/bookings/:id', { auth: 'customer', schema: { params: IdParam } }, async (req, res) => {
     const booking = await getOwnBookingOr404(pool, req.params.id, req.actor);
-    res.json({ booking });
+    // Bug 7: a held booking reports the same canonical expires_at/server_now
+    // pair as the hold-creation response, so every screen's countdown agrees.
+    res.json({
+      booking,
+      expires_at: booking.state === 'held' && booking.hold_expires_at ? booking.hold_expires_at.toISOString() : null,
+      server_now: ctx.time.now().toUTC().toISO(),
+    });
+  });
+
+  // Payment Element client secret. Ownership checked first; the amount is
+  // read from the booking's own snapshot inside createOrReuseIntent.
+  router.post('/api/bookings/:id/pay', { auth: 'customer', rateLimitTier: 'payment', schema: { params: IdParam } }, async (req, res) => {
+    const booking = await getOwnBookingOr404(pool, req.params.id, req.actor);
+    const { intent } = await createOrReuseIntent(pool, ctx, adapter, booking.id);
+    res.json({ clientSecret: intent.client_secret ?? null, intentId: intent.id, expires_at: booking.hold_expires_at?.toISOString() ?? null, server_now: ctx.time.now().toUTC().toISO() });
+  });
+
+  // Add-to-calendar (.ics) for a confirmed booking the caller owns.
+  router.get('/api/bookings/:id/ics', { auth: 'customer', schema: { params: IdParam } }, async (req, res) => {
+    const b = await getOwnBookingOr404(pool, req.params.id, req.actor);
+    const stamp = (d) => new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    const esc = (t) => String(t).replace(/[\\,;]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//booking-core//EN', 'BEGIN:VEVENT', `UID:${b.id}@booking-core`, `DTSTAMP:${stamp(new Date())}`, `DTSTART:${stamp(b.starts_at)}`, `DTEND:${stamp(b.ends_at)}`,
+      `SUMMARY:${esc(`${ctx.config.venue.name} booking ${b.ref}`)}`, 'END:VEVENT', 'END:VCALENDAR', ''];
+    res.type('text/calendar').send(lines.join('\r\n'));
   });
 
   router.get('/api/bookings/:id/cancel-quote', { auth: 'customer', schema: { params: IdParam } }, async (req, res) => {
@@ -69,6 +94,10 @@ export function registerCustomerBookingRoutes(router, { pool, ctx }) {
 
   router.post('/api/bookings/:id/cancel', { auth: 'customer', schema: { params: IdParam } }, async (req, res) => {
     const result = await cancelBooking(pool, ctx, req.params.id, req.actor, {});
+    // cancelBooking only decides the amount; money moves through payments.
+    if (result.refundAmountCents > 0) {
+      await createRefund(pool, ctx, adapter, { bookingId: req.params.id, amountCents: result.refundAmountCents, reason: 'customer cancellation', actorId: req.actor.uid });
+    }
     res.json(result);
   });
 

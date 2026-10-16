@@ -125,15 +125,22 @@ Environment: Windows dev machine, Postgres 16 native on `localhost:5432` (user `
 **Known gap (D7.2):** the admin UI signs in with a pasted bearer token (dev adapter). Real Firebase sign-in for staff/admin ships with the shared Firebase client work in Phase 8; the API side (revocation-checked Firebase verification) is already done.
 **Not done:** no `scripts/seed.mjs` yet (reports are tested against data the tests create); belongs with Phase 9 tooling. The admin UI has not been exercised in a real browser this phase — only served and syntax-checked; browser screenshots come with Phase 8's verification pass.
 
-## Phase 8: Customer UI, interaction and sites — not started
+## Phase 8: Customer UI, interaction and sites — **PART 1 DONE, STOPPED FOR DESIGN PICK**
 
-- [ ] Shared booking flow + countdown module + `core/web/ui/` helpers.
-- [ ] Theme system (`clay`, `plain`), contrast script, anti-sameness check.
-- [ ] Wonder World `DESIGN.md` — **three directions written, stop for Kenan's pick before building.**
-- [ ] Wonder World site built from chosen direction.
-- [ ] Section 11.5 screenshots (390/768/1440) + interaction tests + performance budget recorded.
-- [ ] Regression test: bug 7 (`timer-single-source`).
-- [ ] Commit `phase 8: customer ui and sites`.
+Done (committed as `phase 8 (part 1): shared flow, themes, checks`):
+- [x] Public API: `/api/public/{config,client-config,packages,quote,availability,availability-summary}`; customer `POST /api/bookings/:id/pay`, `GET /api/bookings/:id/ics`; dev-only `POST /api/dev/simulate-payment` (fake adapter, never in production).
+- [x] **Bug 7 fixed, found while building:** hold creation returned `expires_at` with the venue's +13:00 offset while resume returned UTC `Z`, so two screens could show different strings for one instant. All hold responses now use canonical UTC; `GET /api/bookings/:id` and `/pay` return the same `expires_at` + `server_now`.
+- [x] **Bug fixed, found while building:** the customer cancel route decided a refund but never issued it (only the admin route did). It now calls `payments.createRefund`.
+- [x] `core/web/countdown.js` (skew-corrected, announces at 5 min / 1 min / expiry, calm until last 2 min), `core/web/ui/{dom,toast,skeleton,reveal,ticker,accordion,lightbox}.js`, token-only `core/web/base.css`.
+- [x] Booking flow at `/app` (package, calendar/slots, guests/add-ons with split meter, details/sign-in, review, pay, confirmation with .ics, my bookings with refund preview).
+- [x] Themes `clay` (wonderworld) and `plain` (rebound, _template): `tokens.css`, `theme.json`, `strings.json`; core default strings in `core/web/strings.default.json`.
+- [x] `scripts/theme-contrast.mjs`, sameness check, base.css lint (all in `npm run check`).
+- [x] Tests: `timer-single-source` (API contract + countdown unit), theme/contrast/sameness/base.css, headless Chrome flow smoke test (`tests/e2e/flow-smoke.test.js`) walking the whole flow against fakes.
+- [x] `venues/wonderworld/DESIGN.md`: three directions written.
+
+**STOPPED: waiting for Kenan to pick a Wonder World direction** (recommendation: C, soft-play map). Remaining for Phase 8 after the pick: the Wonder World site from the chosen direction, final palette/fonts into `tokens.css` (self-hosted fonts), real photos and copy, section 11.5 screenshots at 390/768/1440 with interaction tests, Lighthouse/performance numbers recorded here, a minimal placeholder site for Rebound, then the gate and commit `phase 8: customer ui and sites`.
+
+**Known gaps:** Firebase sign-in in the flow (Google popup) and the Stripe Payment Element path are written but unexercised (no keys); only the dev-auth + fake-payments path is tested. The admin UI still uses pasted tokens (D7.2). No brand assets exist for Wonder World.
 
 ## Phase 9: Ops, import, tooling — not started
 

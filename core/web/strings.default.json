@@ -1,0 +1,13 @@
+{
+  "steps": ["Package", "Date and time", "Guests", "Details", "Review", "Pay", "Done"],
+  "package": { "title": "Choose your package", "choose": "Choose", "included": "What's included" },
+  "date": { "title": "Pick a date and time", "none": "No times available on this day.", "prev": "Previous month", "next": "Next month" },
+  "guests": { "title": "Who's coming?", "adults": "Adults", "children": "Children", "split": "{have} of {need} chosen", "splitBlocked": "Choose exactly {need} to continue" },
+  "details": { "title": "Your details", "name": "Your name", "phone": "Mobile number", "email": "Email", "signIn": "Sign in to continue", "phoneInvalid": "That doesn't look like a valid mobile number." },
+  "review": { "title": "Review your booking", "total": "Total", "payNow": "Pay now", "onArrival": "Collect on arrival", "gst": "GST included" },
+  "pay": { "title": "Pay securely", "hold": "Time left to pay", "expired": "Your hold ran out before payment. Your choices are saved; start again to re-check availability.", "restart": "Start again", "submit": "Pay" },
+  "done": { "title": "You're booked", "ref": "Booking reference", "calendar": "Add to calendar", "manage": "Manage booking" },
+  "mine": { "title": "My bookings", "empty": "No bookings yet.", "edit": "Change", "cancel": "Cancel", "refundIs": "You would be refunded {amount}.", "confirmCancel": "Cancel this booking" },
+  "errors": { "generic": "Something went wrong. Please try again.", "slotTaken": "That time was just taken. Please pick another." },
+  "loading": "Loading"
+}

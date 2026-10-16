@@ -51,6 +51,11 @@ Every divergence from `BUILD.md`, every assumption made because `reference/www` 
 - **D7.3** (Phase 7) Bookings-table sort keys are mapped through a fixed whitelist to SQL identifiers (never interpolated from the client); CSV cells starting with `= + - @` are quote-prefixed against spreadsheet formula injection.
 - **D7.4** (Phase 7) Staff may add notes, record manual payments, move, complete/no-show and correct customer details; refund, cancel-with-refund, block create/delete, customer export/anonymise and the audit viewer are admin-only (BUILD.md 8.4). Customer details correction is staff-level since it's an operate action, and is audit-logged with before/after.
 
+- **D8.1** (Phase 8) Customer web sign-in uses Firebase Google popup in production (the brief says only 'Firebase'); email-link or phone auth can replace `signIn()` in `core/web/app/flow.js` without touching the API. Untested without Firebase credentials.
+- **D8.2** (Phase 8) Fonts must be self-hosted (CSP allows no third-party stylesheets); provisional themes name fonts but ship none, falling back to system stacks until a direction is picked.
+- **D8.3** (Phase 8) `GET /api/public/availability` runs the same offerable + capacity checks as booking, per slot, one connection at a time. Fine at one venue's scale; if month views get slow, batch it into one SQL query.
+- **D8.4** (Phase 8) Dev-only `/api/dev/simulate-payment` exists so the flow can finish against the fake adapter; it is registered only when the adapter is `fake` and NODE_ENV is not production.
+
 ## 4. Safest-simplest-option log
 
 (Every time a §0 "stop condition" did *not* apply but a judgment call was still needed, the call and reason go here, in phase order, as phases proceed.)

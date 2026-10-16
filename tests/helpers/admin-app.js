@@ -12,6 +12,7 @@ import { buildRateLimitTiers } from '../../core/api/middleware/rate-limit.js';
 import { createDevAuthAdapter, encodeDevToken } from '../../core/modules/customers/auth/dev-adapter.js';
 import { createEventBus } from '../../core/lib/events.js';
 import { registerAdminRoutes } from '../../core/api/routes/admin.js';
+import { registerPublicRoutes } from '../../core/api/routes/public.js';
 import { registerCustomerBookingRoutes } from '../../core/api/routes/customer.js';
 import { createFakePaymentAdapter } from '../../core/modules/payments/fake-adapter.js';
 
@@ -24,7 +25,8 @@ export async function startAdminApp({ pool, ctx }) {
   const adapter = createFakePaymentAdapter();
 
   registerAdminRoutes(routerFactory, { pool, ctx: fullCtx, adapter });
-  registerCustomerBookingRoutes(routerFactory, { pool, ctx: fullCtx });
+  registerCustomerBookingRoutes(routerFactory, { pool, ctx: fullCtx, adapter });
+  registerPublicRoutes(routerFactory, { pool, ctx: fullCtx });
 
   const app = express();
   app.use(requestIdMiddleware());

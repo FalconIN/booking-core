@@ -340,6 +340,7 @@ const EnvSchema = z
     FIREBASE_PROJECT_ID: z.string().min(1).optional(),
     FIREBASE_CLIENT_EMAIL: z.string().min(1).optional(),
     FIREBASE_PRIVATE_KEY: z.string().min(1).optional(),
+    FIREBASE_WEB_CONFIG: z.string().min(1).optional(), // public web SDK config (JSON); not a secret
 
     PAYMENTS_ADAPTER: z.enum(['stripe', 'fake']).default('fake'),
     STRIPE_SECRET_KEY: z.string().min(1).optional(),

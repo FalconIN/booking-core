@@ -11,7 +11,7 @@
 
 import { createHash } from 'node:crypto';
 import { newId, newBookingRef } from '../../lib/ids.js';
-import { getPackage, price, isSlotOfferable } from '../catalogue/index.js';
+import { getPackage, price, isSlotOfferable, listSlotsForWeekday } from '../catalogue/index.js';
 import { badRequest, forbidden, conflict, rateLimited, notFound, AppError, ErrorCodes } from '../../lib/errors.js';
 import { withTransaction, lockResourcesInOrder } from '../../lib/db.js';
 import { resolveConsumption, bufferedRange, assertCapacityAvailable } from './capacity.js';
@@ -144,8 +144,8 @@ export async function createBooking(pool, ctx, input, actor) {
     const { rows } = await client.query('SELECT * FROM bookings WHERE id = $1', [bookingId]);
     return {
       booking: rows[0],
-      expires_at: holdExpiresAt ? holdExpiresAt.toISO() : null,
-      server_now: time.now().toISO(),
+      expires_at: holdExpiresAt ? holdExpiresAt.toUTC().toISO() : null,
+      server_now: time.now().toUTC().toISO(),
     };
   });
 }
@@ -198,7 +198,7 @@ export async function requestHold(pool, ctx, input, actor, context = {}) {
   let result;
   if (resumable.rows.length > 0) {
     const booking = resumable.rows[0];
-    result = { booking, expires_at: booking.hold_expires_at.toISOString(), server_now: ctx.time.now().toISO(), resumed: true };
+    result = { booking, expires_at: booking.hold_expires_at.toISOString(), server_now: ctx.time.now().toUTC().toISO(), resumed: true };
   } else {
     const holdTier = context.rateLimitTiers ?? buildRateLimitTiers().hold;
     const checks = [checkRateLimit(pool, { bucket: `hold:customer:${customer.id}`, ...holdTier })];
@@ -725,3 +725,32 @@ export const markNoShow = (pool, bookingId, actor) => applyTerminalEvent(pool, b
 export { transition, BOOKING_STATES, BOOKING_EVENTS } from './state-machine.js';
 export { lazilyExpireHolds, sweepExpiredHolds, abandonHold } from './holds.js';
 export { resolveConsumption, assertCapacityAvailable } from './capacity.js';
+
+// Read-only availability for the customer calendar/slot picker. Applies the
+// same predicates createBooking applies (offerable + capacity), so the picker
+// can never show a slot the write path would reject for a static reason; the
+// write path still re-checks under lock, because availability can change
+// between this read and the booking.
+export async function listAvailability(pool, ctx, { packageKey, localDate, guestsTotal = 1 }) {
+  const { config, time } = ctx;
+  const pkg = getPackage(config, packageKey);
+  if (!pkg) throw badRequest(`unknown package key "${packageKey}"`);
+  const slots = listSlotsForWeekday(config, packageKey, time.localWeekday(localDate));
+  const out = [];
+  for (const localStart of slots) {
+    if (!isSlotOfferable({ config, packageKey, localDate, localStart, time })) continue;
+    const startsAt = time.localToUTC(localDate, localStart);
+    const range = bufferedRange(startsAt, time.addMinutes(startsAt, pkg.duration_min), pkg.buffer_before_min, pkg.buffer_after_min, time);
+    const requirements = resolveConsumption(config, pkg, guestsTotal);
+    const client = await pool.connect();
+    try {
+      await assertCapacityAvailable(client, { requirements, range });
+      out.push({ localStart });
+    } catch (err) {
+      if (err.code !== 'SLOT_UNAVAILABLE') throw err;
+    } finally {
+      client.release();
+    }
+  }
+  return out;
+}
