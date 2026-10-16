@@ -1,8 +1,11 @@
 {
   "name": "plain",
+  "concept": "PLACEHOLDER: no Rebound brand yet; needs its own DESIGN.md directions",
+  "layout": "placeholder-plain-column",
+  "signature": "placeholder-none",
+  "motion": "crisp: no overshoot, minimal movement",
   "fonts": { "display": "Barlow Condensed", "body": "system-ui" },
   "logo": null,
   "slots": { "header": null, "hero": null, "footer": null, "step-art": null, "loading": null, "celebration": null },
-  "motion": "crisp: no overshoot, minimal movement",
   "provisional": true
 }

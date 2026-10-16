@@ -61,18 +61,30 @@ export function venueThemes(root) {
     slug,
     tokens: parseTokens(readFileSync(path.join(dir, slug, 'theme', 'tokens.css'), 'utf8')),
     css: readFileSync(path.join(dir, slug, 'theme', 'tokens.css'), 'utf8'),
+    meta: existsSync(path.join(dir, slug, 'theme', 'theme.json')) ? JSON.parse(readFileSync(path.join(dir, slug, 'theme', 'theme.json'), 'utf8')) : {},
   }));
 }
 
 const firstFamily = (stack) => stack.split(',')[0].trim().replace(/["']/g, '').toLowerCase();
 
 // Anti-sameness: no two venues share a display font or a near-identical primary.
+// Identity fields every venue must declare in theme.json, each unique per venue.
+export const IDENTITY_FIELDS = ['concept', 'layout', 'signature', 'motion'];
+
 export function checkSameness(themes) {
   const problems = [];
+  for (const t of themes) {
+    for (const f of IDENTITY_FIELDS) if (t.meta && !String(t.meta[f] ?? '').trim()) problems.push(`${t.slug}: theme.json is missing "${f}"`);
+  }
   for (let i = 0; i < themes.length; i += 1) {
     for (let j = i + 1; j < themes.length; j += 1) {
       const [a, b] = [themes[i], themes[j]];
       if (firstFamily(a.tokens['--font-display']) === firstFamily(b.tokens['--font-display'])) problems.push(`${a.slug} and ${b.slug} share display font "${firstFamily(a.tokens['--font-display'])}"`);
+      for (const f of IDENTITY_FIELDS) {
+        const [x, y] = [a.meta?.[f], b.meta?.[f]];
+        if (x && y && String(x).trim().toLowerCase() === String(y).trim().toLowerCase()) problems.push(`${a.slug} and ${b.slug} share ${f} "${x}"`);
+      }
+      if (deltaE(a.tokens['--color-bg'], b.tokens['--color-bg']) < 6 && deltaE(a.tokens['--color-accent'], b.tokens['--color-accent']) < 10) problems.push(`${a.slug} and ${b.slug} have near-identical background and accent`);
       const de = deltaE(a.tokens['--color-primary'], b.tokens['--color-primary']);
       if (de < 10) problems.push(`${a.slug} and ${b.slug} primary colours are near-identical (deltaE ${de.toFixed(1)} < 10)`);
     }

@@ -56,6 +56,7 @@ Every divergence from `BUILD.md`, every assumption made because `reference/www` 
 - **D8.3** (Phase 8) `GET /api/public/availability` runs the same offerable + capacity checks as booking, per slot, one connection at a time. Fine at one venue's scale; if month views get slow, batch it into one SQL query.
 - **D8.4** (Phase 8) Dev-only `/api/dev/simulate-payment` exists so the flow can finish against the fake adapter; it is registered only when the adapter is `fake` and NODE_ENV is not production.
 
+- **D8.5** (Phase 8) Per Kenan: every venue's UI must be unique to that company, never a recolour. Enforced structurally: (1) `theme.json` must declare `concept`, `layout`, `signature` and `motion`, each unique across venues, plus the existing display-font and primary-colour rules and a near-identical background+accent rule, all failing `npm run check`; (2) the flow is skinnable beyond tokens: `venues/<slug>/theme/overrides.css` loads after `base.css`, with `body[data-layout]` and `#flow[data-step]` hooks; (3) the site is bespoke per venue by design (BUILD.md 11.1); (4) a new venue is never started by copying another venue's theme or site: `_template` is deliberately a neutral scaffold, and its placeholder identity fields must be replaced with a DESIGN.md-backed identity before launch.
 ## 4. Safest-simplest-option log
 
 (Every time a §0 "stop condition" did *not* apply but a judgment call was still needed, the call and reason go here, in phase order, as phases proceed.)

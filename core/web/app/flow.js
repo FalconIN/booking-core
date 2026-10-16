@@ -42,6 +42,7 @@ function stepper(index) {
 }
 function view(index, ...nodes) {
   state.countdown?.stop();
+  $flow.dataset.step = String(index); // styling hook for venue overrides.css
   $flow.replaceChildren(stepper(index), ...nodes);
   $flow.focus({ preventScroll: true });
   announce(state.S.steps[index]);
@@ -228,6 +229,8 @@ async function boot() {
   const [cfg, client, defaults, theme] = await Promise.all([api('/api/public/config'), api('/api/public/client-config'), fetch('/core-web/strings.default.json').then((r) => r.json()), fetch('/theme/strings.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}))]);
   state.cfg = cfg; state.client = client;
   state.S = Object.fromEntries(Object.entries(defaults).map(([k, v]) => [k, typeof v === 'object' && !Array.isArray(v) ? { ...v, ...(theme[k] ?? {}) } : (theme[k] ?? v)]));
+  const meta = await fetch('/theme/theme.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  document.body.dataset.layout = meta.layout ?? 'default';
   document.getElementById('venue-name').textContent = cfg.venue.name;
   document.title = `${state.S.package.title} · ${cfg.venue.name}`;
   const wanted = new URLSearchParams(location.search).get('package');
