@@ -7,7 +7,7 @@
 
 import { z } from 'zod';
 import { notFound } from '../../lib/errors.js';
-import { newId } from '../../lib/ids.js';
+import { writeAudit } from '../../lib/audit.js';
 import { createBooking, moveBooking, cancelBooking, completeBooking, markNoShow } from '../../modules/booking/index.js';
 import { createRefund, recordManualPayment } from '../../modules/payments/index.js';
 import { dailyRunSheet, foodPrepReport, revenueSummary } from '../../modules/admin/reports.js';
@@ -23,11 +23,11 @@ const PageQuery = { limit: z.coerce.number().int().positive().max(200).default(5
 
 const EditChangesSchema = z
   .object({
-    packageKey: z.string().min(1),
+    packageKey: z.string().min(1).max(500),
     localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     localStart: z.string().regex(/^\d{2}:\d{2}$/),
     guests: z.object({ adults: z.number().int().nonnegative(), children: z.number().int().nonnegative().default(0) }).strict(),
-    addons: z.array(z.object({ addonKey: z.string().min(1), selectionQuantity: z.number().int().positive().optional(), variants: z.array(z.object({ variantKey: z.string().min(1), quantity: z.number().int().positive() }).strict()).min(1) }).strict()).optional(),
+    addons: z.array(z.object({ addonKey: z.string().min(1).max(500), selectionQuantity: z.number().int().positive().optional(), variants: z.array(z.object({ variantKey: z.string().min(1).max(500), quantity: z.number().int().positive() }).strict()).min(1) }).strict()).optional(),
     notes: z.string().max(2000).optional(),
     dietaryNotes: z.string().max(2000).optional(),
   })
@@ -90,13 +90,13 @@ export function registerAdminRoutes(router, { pool, ctx, adapter }) {
       schema: {
         query: z
           .object({
-            state: z.string().optional(),
-            paymentStatus: z.string().optional(),
-            packageKey: z.string().optional(),
-            source: z.string().optional(),
+            state: z.string().max(32).optional(),
+            paymentStatus: z.string().max(32).optional(),
+            packageKey: z.string().max(64).optional(),
+            source: z.string().max(32).optional(),
             fromDate: DateOnly.optional(),
             toDate: DateOnly.optional(),
-            search: z.string().optional(),
+            search: z.string().max(100).optional(),
             sort: z.enum(Object.keys(BOOKING_SORT_COLUMNS)).default('created_at'),
             dir: z.enum(['asc', 'desc']).default('desc'),
             format: z.enum(['json', 'csv']).default('json'),
@@ -158,14 +158,14 @@ export function registerAdminRoutes(router, { pool, ctx, adapter }) {
       schema: {
         body: z
           .object({
-            packageKey: z.string().min(1),
+            packageKey: z.string().min(1).max(500),
             localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
             localStart: z.string().regex(/^\d{2}:\d{2}$/),
             guests: z.object({ adults: z.number().int().nonnegative(), children: z.number().int().nonnegative().default(0) }).strict(),
-            addons: z.array(z.unknown()).optional(),
+            addons: z.array(z.unknown()).max(50).optional(),
             notes: z.string().max(2000).optional(),
             customerId: z.string().uuid().optional(),
-            customer: z.object({ name: z.string().optional(), email: z.string().email().optional(), phone: z.string().optional() }).strict().optional(),
+            customer: z.object({ name: z.string().max(200).optional(), email: z.string().email().max(254).optional(), phone: z.string().max(30).optional() }).strict().optional(),
             noExpiry: z.boolean().optional(),
           })
           .strict(),
@@ -173,13 +173,14 @@ export function registerAdminRoutes(router, { pool, ctx, adapter }) {
     },
     async (req, res) => {
       const result = await createBooking(pool, ctx, { ...req.body, source: 'admin' }, req.actor);
+      await writeAudit(pool, { actorId: req.actor.uid, actorRole: req.actor.role, action: 'booking_created_by_admin', entity: 'bookings', entityId: result.booking.id, after: { ref: result.booking.ref, packageKey: req.body.packageKey, localDate: req.body.localDate, localStart: req.body.localStart } });
       res.status(201).json(result);
     }
   );
 
   router.post(
     '/api/admin/bookings/:id/move',
-    { auth: 'staff', schema: { params: IdParam, body: z.object({ changes: EditChangesSchema, reason: z.string().min(1), waiveDelta: z.boolean().optional() }).strict() } },
+    { auth: 'staff', schema: { params: IdParam, body: z.object({ changes: EditChangesSchema, reason: z.string().min(1).max(500), waiveDelta: z.boolean().optional() }).strict() } },
     async (req, res) => {
       const result = await moveBooking(pool, ctx, req.params.id, req.body.changes, req.actor, { reason: req.body.reason, waiveDelta: req.body.waiveDelta });
       res.json(result);
@@ -189,11 +190,11 @@ export function registerAdminRoutes(router, { pool, ctx, adapter }) {
   // Cancel-with-refund is admin-only: BUILD.md 8.4 — staff "cannot refund".
   router.post(
     '/api/admin/bookings/:id/cancel',
-    { auth: 'admin', schema: { params: IdParam, body: z.object({ reason: z.string().min(1), overrideAmountCents: z.number().int().nonnegative().optional() }).strict() } },
+    { auth: 'admin', schema: { params: IdParam, body: z.object({ reason: z.string().min(1).max(500), overrideAmountCents: z.number().int().nonnegative().optional() }).strict() } },
     async (req, res) => {
       const result = await cancelBooking(pool, ctx, req.params.id, req.actor, { reason: req.body.reason, overrideAmountCents: req.body.overrideAmountCents });
       if (result.refundAmountCents > 0) {
-        await createRefund(pool, ctx, adapter, { bookingId: req.params.id, amountCents: result.refundAmountCents, reason: req.body.reason, actorId: req.actor.uid });
+        await createRefund(pool, ctx, adapter, { bookingId: req.params.id, amountCents: result.refundAmountCents, reason: req.body.reason, actorId: req.actor.uid, actorRole: req.actor.role });
       }
       res.json(result);
     }
@@ -201,16 +202,16 @@ export function registerAdminRoutes(router, { pool, ctx, adapter }) {
 
   router.post(
     '/api/admin/bookings/:id/refund',
-    { auth: 'admin', schema: { params: IdParam, body: z.object({ amountCents: z.number().int().positive(), reason: z.string().min(1) }).strict() } },
+    { auth: 'admin', schema: { params: IdParam, body: z.object({ amountCents: z.number().int().positive(), reason: z.string().min(1).max(500) }).strict() } },
     async (req, res) => {
-      const result = await createRefund(pool, ctx, adapter, { bookingId: req.params.id, amountCents: req.body.amountCents, reason: req.body.reason, actorId: req.actor.uid });
+      const result = await createRefund(pool, ctx, adapter, { bookingId: req.params.id, amountCents: req.body.amountCents, reason: req.body.reason, actorId: req.actor.uid, actorRole: req.actor.role });
       res.json(result);
     }
   );
 
   router.post(
     '/api/admin/bookings/:id/manual-payment',
-    { auth: 'staff', schema: { params: IdParam, body: z.object({ amountCents: z.number().int().positive(), method: z.enum(['cash', 'eftpos', 'bank_transfer']), reason: z.string().optional() }).strict() } },
+    { auth: 'staff', schema: { params: IdParam, body: z.object({ amountCents: z.number().int().positive(), method: z.enum(['cash', 'eftpos', 'bank_transfer']), reason: z.string().max(500).optional() }).strict() } },
     async (req, res) => {
       const result = await recordManualPayment(pool, ctx, { bookingId: req.params.id, amountCents: req.body.amountCents, method: req.body.method, actorId: req.actor.uid, actorRole: req.actor.role, reason: req.body.reason });
       res.status(201).json(result);
@@ -227,7 +228,7 @@ export function registerAdminRoutes(router, { pool, ctx, adapter }) {
 
   router.post(
     '/api/admin/bookings/:id/note',
-    { auth: 'staff', schema: { params: IdParam, body: z.object({ note: z.string().min(1).max(2000) }).strict() } },
+    { auth: 'staff', schema: { params: IdParam, body: z.object({ note: z.string().min(1).max(500).max(2000) }).strict() } },
     async (req, res) => {
       res.json(await addBookingNote(pool, req.params.id, req.body.note, req.actor));
     }
@@ -235,30 +236,33 @@ export function registerAdminRoutes(router, { pool, ctx, adapter }) {
 
   router.post('/api/admin/bookings/:id/resend-confirmation', { auth: 'staff', schema: { params: IdParam } }, async (req, res) => {
     ctx.bus?.emit('booking.confirmed', { bookingId: req.params.id });
+    await writeAudit(pool, { actorId: req.actor.uid, actorRole: req.actor.role, action: 'confirmation_resent', entity: 'bookings', entityId: req.params.id });
     res.json({ queued: true });
   });
 
   // --- Blocks ------------------------------------------------------------------
-  router.get('/api/admin/blocks', { auth: 'staff', schema: { query: z.object({ fromUtc: z.string(), toUtc: z.string() }).strict() } }, async (req, res) => {
+  router.get('/api/admin/blocks', { auth: 'staff', schema: { query: z.object({ fromUtc: z.string().max(40), toUtc: z.string().max(40) }).strict() } }, async (req, res) => {
     res.json({ blocks: await listBlocks(pool, req.query) });
   });
 
   router.post(
     '/api/admin/blocks',
-    { auth: 'admin', schema: { body: z.object({ resourceKey: z.string().nullable().optional(), fromUtc: z.string(), toUtc: z.string(), reason: z.string().min(1) }).strict() } },
+    { auth: 'admin', schema: { body: z.object({ resourceKey: z.string().max(64).nullable().optional(), fromUtc: z.string().max(40), toUtc: z.string().max(40), reason: z.string().min(1).max(500) }).strict() } },
     async (req, res) => {
       const block = await createBlock(pool, { ...req.body, createdBy: req.actor.uid });
+      await writeAudit(pool, { actorId: req.actor.uid, actorRole: req.actor.role, action: 'block_created', entity: 'blocks', entityId: block.id, after: block });
       res.status(201).json({ block });
     }
   );
 
   router.delete('/api/admin/blocks/:id', { auth: 'admin', schema: { params: IdParam } }, async (req, res) => {
     await deleteBlock(pool, req.params.id);
+    await writeAudit(pool, { actorId: req.actor.uid, actorRole: req.actor.role, action: 'block_deleted', entity: 'blocks', entityId: req.params.id });
     res.status(204).send();
   });
 
   // --- Customers -----------------------------------------------------------
-  router.get('/api/admin/customers', { auth: 'staff', schema: { query: z.object({ search: z.string().optional(), ...PageQuery }).strict() } }, async (req, res) => {
+  router.get('/api/admin/customers', { auth: 'staff', schema: { query: z.object({ search: z.string().max(100).optional(), ...PageQuery }).strict() } }, async (req, res) => {
     res.json({ customers: await listCustomers(pool, req.query) });
   });
 
@@ -268,7 +272,7 @@ export function registerAdminRoutes(router, { pool, ctx, adapter }) {
 
   router.patch(
     '/api/admin/customers/:id',
-    { auth: 'staff', schema: { params: IdParam, body: z.object({ name: z.string().min(1).optional(), email: z.string().email().optional(), phone: z.string().min(1).optional() }).strict() } },
+    { auth: 'staff', schema: { params: IdParam, body: z.object({ name: z.string().min(1).max(200).optional(), email: z.string().email().max(254).optional(), phone: z.string().min(1).max(30).optional() }).strict() } },
     async (req, res) => {
       res.json(await correctCustomer(pool, req.params.id, req.body, req.actor));
     }
@@ -276,10 +280,7 @@ export function registerAdminRoutes(router, { pool, ctx, adapter }) {
 
   router.get('/api/admin/customers/:id/export', { auth: 'admin', schema: { params: IdParam } }, async (req, res) => {
     const data = await exportCustomerData(pool, req.params.id);
-    await pool.query(
-      `INSERT INTO audit_log (id, actor_id, actor_role, action, entity, entity_id, before, after) VALUES ($1, $2, $3, 'customer_exported', 'customers', $4, NULL, NULL)`,
-      [newId(), req.actor.uid, req.actor.role, req.params.id]
-    );
+    await writeAudit(pool, { actorId: req.actor.uid, actorRole: req.actor.role, action: 'customer_exported', entity: 'customers', entityId: req.params.id });
     res.json(data);
   });
 
@@ -307,7 +308,7 @@ export function registerAdminRoutes(router, { pool, ctx, adapter }) {
   // --- Audit log (admin only — BUILD.md 8.6) ------------------------------
   router.get(
     '/api/admin/audit-log',
-    { auth: 'admin', schema: { query: z.object({ actorId: z.string().optional(), entity: z.string().optional(), fromDate: z.string().optional(), toDate: z.string().optional(), ...PageQuery }).strict() } },
+    { auth: 'admin', schema: { query: z.object({ actorId: z.string().max(128).optional(), entity: z.string().max(64).optional(), fromDate: z.string().max(40).optional(), toDate: z.string().max(40).optional(), ...PageQuery }).strict() } },
     async (req, res) => {
       res.json({ entries: await listAuditLog(pool, req.query) });
     }

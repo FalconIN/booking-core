@@ -359,6 +359,16 @@ const EnvSchema = z
     SMTP_PASS: z.string().min(1).optional(),
     SMTP_FROM: z.string().min(1).optional(),
 
+    // Rate-limit tier overrides (defaults live in core/api/middleware/rate-limit.js)
+    ...Object.fromEntries(['GLOBAL', 'AUTH', 'HOLD', 'PAYMENT', 'ADMIN', 'PASSWORD_RESET'].flatMap((t) => [
+      [`RATE_LIMIT_${t}_LIMIT`, z.coerce.number().int().positive().optional()],
+      [`RATE_LIMIT_${t}_WINDOW_SEC`, z.coerce.number().int().positive().optional()],
+    ])),
+
+    BOT_CHECK: z.enum(['off', 'turnstile']).default('off'),
+    TURNSTILE_SECRET_KEY: z.string().min(1).optional(),
+    TURNSTILE_VERIFY_URL: z.string().url().optional(),
+
     LOG_LEVEL: z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal']).default('info'),
     READY_ALLOWLIST_IPS: z.string().optional(),
   })

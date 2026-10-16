@@ -18,7 +18,7 @@ import { createFakePaymentAdapter } from '../../core/modules/payments/fake-adapt
 
 export async function startAdminApp({ pool, ctx }) {
   const authAdapter = createDevAuthAdapter({ nodeEnv: 'test' });
-  const rateLimitTiers = buildRateLimitTiers({ admin: { windowSec: 60, limit: 10000 }, hold: { windowSec: 60, limit: 10000 } });
+  const rateLimitTiers = buildRateLimitTiers({ admin: { windowSec: 60, limit: 10000 }, hold: { windowSec: 60, limit: 10000 }, auth: { windowSec: 60, limit: 10000 } });
   const routerFactory = createRouterFactory({ pool, authAdapter, rateLimitTiers });
   const bus = createEventBus();
   const fullCtx = { ...ctx, bus };

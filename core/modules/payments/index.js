@@ -11,6 +11,7 @@
 // which calls can reach a real payment provider.
 
 import { newId } from '../../lib/ids.js';
+import { writeAudit } from '../../lib/audit.js';
 import { getPackage } from '../catalogue/index.js';
 import { badRequest, conflict, notFound, AppError, ErrorCodes } from '../../lib/errors.js';
 import { withTransaction } from '../../lib/db.js';
@@ -191,7 +192,7 @@ export async function createAdjustmentIntent(pool, ctx, adapter, bookingId, amou
 // refunded — checked here (fail fast, before any adapter call) and again
 // inside booking.applyRefund (defense in depth, same pattern as the DB
 // exclusion constraint backing the application-level capacity check).
-export async function createRefund(pool, ctx, adapter, { bookingId, amountCents, reason, actorId = null, notifyEvent = 'payment.refunded' }) {
+export async function createRefund(pool, ctx, adapter, { bookingId, amountCents, reason, actorId = null, actorRole = null, notifyEvent = 'payment.refunded' }) {
   if (!Number.isInteger(amountCents) || amountCents <= 0) throw badRequest('refund amount must be a positive integer number of cents');
 
   let refundedIntentRef = null;
@@ -228,6 +229,8 @@ export async function createRefund(pool, ctx, adapter, { bookingId, amountCents,
       [newId(), payment.id, amountCents, reason ?? null, providerRef, status, actorId]
     );
     const updatedBooking = await applyRefund(client, bookingId, amountCents);
+    // Every refund is audited (BUILD.md 10), including the system's own automatic late-payment refunds.
+    await writeAudit(client, { actorId, actorRole: actorRole ?? (actorId ? null : 'system'), action: 'refund_issued', entity: 'bookings', entityId: bookingId, before: { paid_cents: booking.paid_cents, refunded_cents: booking.refunded_cents }, after: { refund_id: refundRows[0].id, amountCents, reason: reason ?? null, status } });
     return { refund: refundRows[0], booking: updatedBooking };
   });
 
@@ -247,11 +250,7 @@ export async function recordManualPayment(pool, ctx, { bookingId, amountCents, m
       [newId(), bookingId, amountCents, method]
     );
     const booking = await applyManualPayment(client, bookingId, amountCents);
-    await client.query(
-      `INSERT INTO audit_log (id, actor_id, actor_role, action, entity, entity_id, before, after)
-         VALUES ($1, $2, $3, 'manual_payment_recorded', 'bookings', $4, NULL, $5)`,
-      [newId(), actorId, actorRole, bookingId, JSON.stringify({ amountCents, method, reason })]
-    );
+    await writeAudit(client, { actorId, actorRole, action: 'manual_payment_recorded', entity: 'bookings', entityId: bookingId, after: { amountCents, method, reason } });
     return { payment: inserted[0], booking };
   });
 

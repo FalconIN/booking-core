@@ -15,6 +15,20 @@ const DEFAULT_TIERS = {
   password_reset: { windowSec: 60, limit: 5 },
 };
 
+// Env overrides: RATE_LIMIT_<TIER>_LIMIT and RATE_LIMIT_<TIER>_WINDOW_SEC
+// (TIER upper-case, e.g. RATE_LIMIT_HOLD_LIMIT=5). Validated in config.js.
+export const RATE_LIMIT_TIER_NAMES = Object.keys(DEFAULT_TIERS);
+export function rateLimitOverridesFromEnv(env) {
+  const out = {};
+  for (const tier of RATE_LIMIT_TIER_NAMES) {
+    const key = tier.toUpperCase();
+    const limit = env[`RATE_LIMIT_${key}_LIMIT`];
+    const windowSec = env[`RATE_LIMIT_${key}_WINDOW_SEC`];
+    if (limit !== undefined || windowSec !== undefined) out[tier] = { ...(limit !== undefined ? { limit } : {}), ...(windowSec !== undefined ? { windowSec } : {}) };
+  }
+  return out;
+}
+
 export function buildRateLimitTiers(overrides = {}) {
   const tiers = {};
   for (const [name, defaults] of Object.entries(DEFAULT_TIERS)) {

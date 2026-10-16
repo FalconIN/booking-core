@@ -9,7 +9,7 @@ import { requestIdMiddleware } from './api/middleware/request-id.js';
 import { requestLoggingMiddleware } from './api/middleware/logging.js';
 import { errorHandlerMiddleware, notFoundMiddleware } from './api/middleware/error-handler.js';
 import { createRouterFactory } from './api/router.js';
-import { buildRateLimitTiers } from './api/middleware/rate-limit.js';
+import { buildRateLimitTiers, rateLimitOverridesFromEnv } from './api/middleware/rate-limit.js';
 import { createAuthAdapter } from './modules/customers/auth/index.js';
 import { registerHealthRoute, registerReadyRoute } from './modules/ops/index.js';
 import { createTimeService } from './lib/time.js';
@@ -22,6 +22,8 @@ import { registerAdminRoutes } from './api/routes/admin.js';
 import { registerCustomerBookingRoutes } from './api/routes/customer.js';
 import { registerPublicRoutes } from './api/routes/public.js';
 import { registerDevRoutes } from './api/routes/dev.js';
+import { createBotCheck } from './lib/bot-check.js';
+import { permissionsPolicyMiddleware, requireJsonBodyMiddleware, corsAllowlist } from './api/middleware/security.js';
 
 loadDotEnvIfPresent();
 
@@ -32,7 +34,7 @@ export async function createServer(rawEnv = process.env) {
   const pool = createPool({ connectionString: env.DATABASE_URL });
   const authAdapter = createAuthAdapter(env);
   const paymentAdapter = createPaymentAdapter(env);
-  const rateLimitTiers = buildRateLimitTiers();
+  const rateLimitTiers = buildRateLimitTiers(rateLimitOverridesFromEnv(env));
   const time = createTimeService(venueConfig.venue.timezone);
   const bus = createEventBus();
   const paymentsCtx = { config: venueConfig, time, configHash, logger, bus };
@@ -61,6 +63,8 @@ export async function createServer(rawEnv = process.env) {
       hsts: env.NODE_ENV === 'production',
     })
   );
+  app.use(permissionsPolicyMiddleware());
+  app.use(corsAllowlist(venueConfig.venue.domains, { allowLocalhost: env.NODE_ENV !== 'production' }).middleware());
   app.use(requestLoggingMiddleware(logger));
   // Stripe webhook signature verification needs the raw, untouched request
   // body (docs.stripe.com/webhooks: "Any manipulation to the raw body ...
@@ -71,6 +75,7 @@ export async function createServer(rawEnv = process.env) {
   // Twilio status callbacks are application/x-www-form-urlencoded, signed
   // over the parsed params (not a raw body) — see core/api/webhooks/twilio.js.
   app.use('/webhooks/twilio-status', express.urlencoded({ extended: false }));
+  app.use(requireJsonBodyMiddleware());
   app.use(express.json({ limit: '100kb' }));
 
   // Admin SPA assets are static and carry no data; every byte of data they
@@ -94,7 +99,7 @@ export async function createServer(rawEnv = process.env) {
   registerStripeWebhookRoute(routerFactory, { pool, ctx: paymentsCtx, adapter: paymentAdapter });
   registerTwilioStatusRoute(routerFactory, { pool, authToken: env.TWILIO_AUTH_TOKEN_FOR_CALLBACKS ?? env.TWILIO_AUTH_TOKEN });
   registerAdminRoutes(routerFactory, { pool, ctx: paymentsCtx, adapter: paymentAdapter });
-  registerCustomerBookingRoutes(routerFactory, { pool, ctx: paymentsCtx, adapter: paymentAdapter });
+  registerCustomerBookingRoutes(routerFactory, { pool, ctx: paymentsCtx, adapter: paymentAdapter, botCheck: createBotCheck(env) });
   registerDevRoutes(routerFactory, { pool, ctx: paymentsCtx, adapter: paymentAdapter, nodeEnv: env.NODE_ENV });
   registerPublicRoutes(routerFactory, {
     pool,

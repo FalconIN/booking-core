@@ -152,23 +152,44 @@ Environment: Windows dev machine, Postgres 16 native on `localhost:5432` (user `
 
 **Gaps:** no `scripts/reconcile-payments.mjs` (BUILD.md 8.3 mentions it; not in Phase 9's list, so left for Phase 10 to decide); `seed.mjs` runs only against a database you point it at and has no `--clean`; dry-run import cannot see two rows in one file that clash with each other.
 
-## Phase 10: Hardening and handover — not started
+## Phase 10: Hardening and handover — **DONE** (see Open items for what is NOT verified)
 
-- [ ] Security self-review against §10 checklist, gaps fixed.
-- [ ] Full regression suite from §9 green.
-- [ ] `RUNBOOK.md`, `ONBOARDING.md`, root `CLAUDE.md` finalized.
-- [ ] `npm run check` green from a clean checkout.
-- [ ] Commit `phase 10: hardening and handover`.
-- [ ] Final report delivered per BUILD.md §16.
+- [x] **Security self-review** of every handler against BUILD.md section 10, gaps fixed (list below). New `tests/security/` suites: `http-hardening` (real server pipeline), `audit-trail`, `static-rules`, plus `tests/unit/auth-failure-throttle`.
+- [x] Regression suite complete: every test name in BUILD.md section 9 and the "also required" list exists and passes. Two were only token coverage before and are now real tests: `pricing-snapshot-immune-to-config-change`, `split-must-sum` (end to end through `createBooking`).
+- [x] `RUNBOOK.md`, `ONBOARDING.md`, root `CLAUDE.md`, `README.md` (commands from a clean checkout to a local demo), per-module `CLAUDE.md` files.
+- [x] `scripts/reconcile-payments.mjs` + `core/modules/payments/reconcile.js` (dry-run by default, `--apply` audit-logged), tested.
+- [x] Commit `phase 10: hardening and handover`.
+
+**Real defects found by the self-review and fixed:**
+1. **Forged/unsigned Stripe webhooks returned 500, not 400** (the SDK sets `err.type`, not `err.name`). Stripe would have retried them for days and each would raise an admin alert. Now 400, tested against the real Stripe adapter.
+2. Audit rows never recorded **IP or request id** (columns existed but nothing filled them), and refunds, admin-created bookings, block create/delete and resend-confirmation were **not audited at all**. Now one helper (`core/lib/audit.js`) records everything with request context.
+3. **No secret scan** in `check.mjs` (required by section 10). Added, never prints values.
+4. **Content-type was not enforced**, **no Permissions-Policy**, **no CORS allowlist**, **rate-limit tiers not configurable via env**, **the `auth` rate-limit tier was defined but unused** (failed tokens now count against it per IP and return 429).
+5. **No honeypot or bot-check hook** (added; hook off by default).
+6. One **unbounded string** in a route schema, plus missing length caps on many free-text fields.
+7. **No tests for log redaction or for "SQL is parameterised only"**; both added.
+
+**Section 10 checklist, what was checked:** pipeline order and per-route auth tier; zod on every body/query/param with unknown fields rejected and string/array caps; content-type; Postgres rate-limit tiers; roles from verified claims only; Firebase revocation check; ownership checks on every customer route (IDOR test); Stripe raw-body signature and Twilio signature with 400 and no body echo; CSP/frame-ancestors/nosniff/referrer/permissions headers (HSTS on in production wiring); CORS allowlist; secrets validated at boot, `.env` ignored, secret scan; error envelope without internals; log redaction; parameterised SQL; least-privilege DB role with append-only audit log; audit coverage and context; honeypot and bot hook; lockfile, `npm audit`, documented dependencies; frontend (no inline script, no dynamic HTML, no unsafe external links); privacy tools; encrypted backups.
+
+**Residual risk:** see Open items.
 
 ---
 
 ## Open items / blockers
 
-- None currently. Waiting on nothing to proceed with Phase 0 gate check and commit.
+**Not verified against any real service (fakes only):** Stripe (PaymentIntents, Payment Element, Afterpay, webhooks beyond signature-rejection with a dummy key), Twilio (SMS and status callbacks), SMTP email, Firebase (sign-in popup, token verification and revocation), Cloudflare Turnstile. API shapes were checked against current vendor docs where noted in DECISIONS (D4.3, D5.x), but no real test-mode call was made.
 
-## Known TODO(verify) items (growing list, see also DECISIONS.md)
+**Never executed against a host:** `scripts/deploy.sh`, `scripts/rollback.sh`, PM2 `ecosystem.config.cjs`, rclone upload and retention against real storage. (`backup.sh`/`restore-test.sh` HAVE been run locally with gpg; `bundle.mjs` has been run.)
 
-- All Wonder World Westgate package names, prices, exact availability windows, add-on variants/prices (no `reference/www` present — BUILD.md forbids inventing these).
-- Afterpay NZ/NZD eligibility, min/max amounts — must be checked against current Stripe docs in Phase 4 (`source-driven-development`).
-- Rebound venue has no brand direction yet — uses `plain` theme placeholder until Kenan provides one (BUILD.md §11.4).
+**Needs a decision or input from Kenan:**
+- Wonder World real data: packages beyond Whole Venue Hire, add-ons and prices, availability windows (current window/duration for Whole Venue Hire are placeholders), contact details, domains, logo, real photos, GST status, the Friday/Saturday and 1h30 slots mentioned in BUILD.md. All are `TODO` in `venues/wonderworld/venue.json`.
+- Rebound: brand direction, packages, and a design pass (three directions in its own DESIGN.md).
+- D4.1: holds are released only on `payment_intent.canceled`, not on the first declined card (the literal reading of 8.2 would lock a customer out of retrying). Confirm or ask me to revert.
+- Admin UI sign-in is a pasted token (D7.2); real Firebase sign-in for staff/admin still to be wired in the UI.
+
+## Known TODO(verify) items
+
+- All Wonder World Westgate package names, prices, exact availability windows and add-ons (no `reference/www` was present; nothing invented).
+- Afterpay NZ/NZD eligibility and limits were checked against Stripe docs in Phase 4 but not against a live account.
+- Throttled-4G Lighthouse run on a deployed Wonder World site (local numbers are in `docs/perf-wonderworld.json`).
+

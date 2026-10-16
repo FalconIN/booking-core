@@ -25,7 +25,8 @@ export function registerStripeWebhookRoute(router, { pool, ctx, adapter }) {
       // (BUILD.md 10: "Reject unsigned requests with 400 and log without
       // the body"). Any other failure (a handler bug, a DB error) is a
       // genuine processing failure — respond 500 so Stripe retries.
-      if (err.name === 'StripeSignatureVerificationError') {
+      // stripe-node sets `type` (its `name` is just "Error"), so check both.
+      if (err.type === 'StripeSignatureVerificationError' || err.name === 'StripeSignatureVerificationError') {
         res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'invalid webhook signature', request_id: req.requestId } });
         return;
       }

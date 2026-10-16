@@ -20,7 +20,8 @@ const REDACT_PATHS = [
   '*.card',
 ];
 
-export function createLogger({ level = process.env.LOG_LEVEL || 'info', name = 'booking-core' } = {}) {
+// `destination` is for tests (a writable stream); production logs to stdout.
+export function createLogger({ level = process.env.LOG_LEVEL || 'info', name = 'booking-core', destination } = {}) {
   return pino({
     name,
     level,
@@ -31,7 +32,7 @@ export function createLogger({ level = process.env.LOG_LEVEL || 'info', name = '
       },
     },
     timestamp: pino.stdTimeFunctions.isoTime,
-  });
+  }, destination);
 }
 
 // One request-id child logger per request, attached by the api pipeline.

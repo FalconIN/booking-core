@@ -11,6 +11,7 @@
 
 import { createHash } from 'node:crypto';
 import { newId, newBookingRef } from '../../lib/ids.js';
+import { writeAudit } from '../../lib/audit.js';
 import { getPackage, price, isSlotOfferable, listSlotsForWeekday } from '../catalogue/index.js';
 import { badRequest, forbidden, conflict, rateLimited, notFound, AppError, ErrorCodes } from '../../lib/errors.js';
 import { withTransaction, lockResourcesInOrder } from '../../lib/db.js';
@@ -606,11 +607,7 @@ async function performEdit(pool, ctx, bookingId, changes, actor, { requireCutoff
     );
     const after = updatedRows[0];
 
-    await client.query(
-      `INSERT INTO audit_log (id, actor_id, actor_role, action, entity, entity_id, before, after)
-         VALUES ($1, $2, $3, $4, 'bookings', $5, $6, $7)`,
-      [newId(), actor.uid, actor.role, auditAction, bookingId, JSON.stringify(before), JSON.stringify(after)]
-    );
+    await writeAudit(client, { actorId: actor.uid, actorRole: actor.role, action: auditAction, entity: 'bookings', entityId: bookingId, before, after });
 
     return { booking: after, deltaCents, rawDeltaCents, ref: after.ref };
   });
@@ -686,11 +683,7 @@ export async function cancelBooking(pool, ctx, bookingId, actor, { reason = null
       [nextState, reason ?? 'customer cancelled', bookingId]
     );
     await client.query('UPDATE booking_consumption SET active = false WHERE booking_id = $1', [bookingId]);
-    await client.query(
-      `INSERT INTO audit_log (id, actor_id, actor_role, action, entity, entity_id, before, after)
-         VALUES ($1, $2, $3, 'booking_cancelled', 'bookings', $4, $5, $6)`,
-      [newId(), actor.uid, actor.role, bookingId, JSON.stringify(before), JSON.stringify(updated[0])]
-    );
+    await writeAudit(client, { actorId: actor.uid, actorRole: actor.role, action: 'booking_cancelled', entity: 'bookings', entityId: bookingId, before, after: updated[0] });
     return { booking: updated[0], refundAmountCents };
   });
 
@@ -713,11 +706,7 @@ async function applyTerminalEvent(pool, bookingId, actor, event, action) {
       `UPDATE bookings SET state = $1, updated_at = now(), version = version + 1 WHERE id = $2 RETURNING *`,
       [nextState, bookingId]
     );
-    await client.query(
-      `INSERT INTO audit_log (id, actor_id, actor_role, action, entity, entity_id, before, after)
-         VALUES ($1, $2, $3, $4, 'bookings', $5, $6, $7)`,
-      [newId(), actor.uid, actor.role, action, bookingId, JSON.stringify(before), JSON.stringify(updated[0])]
-    );
+    await writeAudit(client, { actorId: actor.uid, actorRole: actor.role, action, entity: 'bookings', entityId: bookingId, before, after: updated[0] });
     return { booking: updated[0] };
   });
 }
@@ -771,6 +760,22 @@ export async function finalizeImportedBooking(pool, bookingId, { completed = fal
       `UPDATE bookings SET state = $1, hold_expires_at = NULL, confirmed_at = COALESCE(confirmed_at, now()), updated_at = now(), version = version + 1 WHERE id = $2 RETURNING *`,
       [state, bookingId]
     );
+    return updated[0];
+  });
+}
+
+// Reconciliation only (payments/reconcile.js, run with --apply): sets paid_cents
+// to what the provider says was captured, audit-logged with before/after.
+export async function correctPaidCents(pool, bookingId, paidCents, actor) {
+  return withTransaction(pool, async (client) => {
+    const { rows } = await client.query('SELECT * FROM bookings WHERE id = $1 FOR UPDATE', [bookingId]);
+    const before = rows[0];
+    if (!before) throw notFound('booking not found');
+    const { rows: updated } = await client.query(
+      'UPDATE bookings SET paid_cents = $1, updated_at = now(), version = version + 1 WHERE id = $2 RETURNING *',
+      [paidCents, bookingId]
+    );
+    await writeAudit(client, { actorId: actor.uid, actorRole: actor.role, action: 'paid_cents_reconciled', entity: 'bookings', entityId: bookingId, before: { paid_cents: before.paid_cents }, after: { paid_cents: paidCents } });
     return updated[0];
   });
 }

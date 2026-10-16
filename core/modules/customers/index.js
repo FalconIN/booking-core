@@ -8,6 +8,7 @@
 
 import { newId } from '../../lib/ids.js';
 import { notFound, badRequest } from '../../lib/errors.js';
+import { writeAudit } from '../../lib/audit.js';
 
 // Web bookings resolve the customer from the verified auth token. Race-safe
 // across two concurrent first-time requests from the same new customer via
@@ -114,11 +115,7 @@ export async function anonymiseCustomer(pool, id, actor) {
     `UPDATE customers SET name = NULL, email = NULL, phone_e164 = NULL, auth_uid = NULL, anonymised_at = now() WHERE id = $1 RETURNING *`,
     [id]
   );
-  await pool.query(
-    `INSERT INTO audit_log (id, actor_id, actor_role, action, entity, entity_id, before, after)
-       VALUES ($1, $2, $3, 'customer_anonymised', 'customers', $4, $5, $6)`,
-    [newId(), actor.uid, actor.role, id, JSON.stringify(customer), JSON.stringify(rows[0])]
-  );
+  await writeAudit(pool, { actorId: actor.uid, actorRole: actor.role, action: 'customer_anonymised', entity: 'customers', entityId: id, before: customer, after: rows[0] });
   return rows[0];
 }
 
@@ -132,10 +129,6 @@ export async function correctCustomer(pool, id, { name, email, phone }, actor) {
     `UPDATE customers SET name = COALESCE($2, name), email = COALESCE($3, email), phone_e164 = COALESCE($4, phone_e164) WHERE id = $1 RETURNING *`,
     [id, name ?? null, email ?? null, phone ? normalisePhone(phone) : null]
   );
-  await pool.query(
-    `INSERT INTO audit_log (id, actor_id, actor_role, action, entity, entity_id, before, after)
-       VALUES ($1, $2, $3, 'customer_corrected', 'customers', $4, $5, $6)`,
-    [newId(), actor.uid, actor.role, id, JSON.stringify(customer), JSON.stringify(rows[0])]
-  );
+  await writeAudit(pool, { actorId: actor.uid, actorRole: actor.role, action: 'customer_corrected', entity: 'customers', entityId: id, before: customer, after: rows[0] });
   return rows[0];
 }

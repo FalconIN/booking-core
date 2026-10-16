@@ -1,4 +1,4 @@
-import { unauthorized, forbidden } from '../../lib/errors.js';
+import { unauthorized, forbidden, rateLimited } from '../../lib/errors.js';
 
 const ROLE_RANK = { customer: 1, staff: 2, admin: 3 };
 const TIER_MIN_ROLE = { customer: 'customer', staff: 'staff', admin: 'admin' };
@@ -8,7 +8,9 @@ const TIER_MIN_ROLE = { customer: 'customer', staff: 'staff', admin: 'admin' };
 // `tier` is one of 'public' | 'customer' | 'staff' | 'admin' | 'signed-webhook'.
 // 'signed-webhook' routes verify their own provider signature elsewhere
 // (core/api/webhooks/*) and skip bearer-token auth entirely.
-export function authMiddleware(adapter, tier) {
+export function authMiddleware(adapter, tier, { onFailure } = {}) {
+  // Returns the error to send for a credential failure: 429 once this IP has failed too often.
+  const failure = async (req, message) => ((await onFailure?.(req)) ? rateLimited('Too many failed sign-in attempts') : unauthorized(message));
   return async (req, res, next) => {
     if (tier === 'public' || tier === 'signed-webhook') {
       req.actor = null;
@@ -18,7 +20,7 @@ export function authMiddleware(adapter, tier) {
     const header = req.headers.authorization;
     const token = header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : null;
     if (!token) {
-      next(unauthorized('Missing Authorization bearer token'));
+      next(await failure(req, 'Missing Authorization bearer token'));
       return;
     }
 
@@ -26,7 +28,7 @@ export function authMiddleware(adapter, tier) {
       const claims = await adapter.verifyToken(token);
       req.actor = claims; // { uid, email, role }
     } catch (err) {
-      next(unauthorized('Invalid or expired token'));
+      next(await failure(req, 'Invalid or expired token'));
       return;
     }
 

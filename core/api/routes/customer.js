@@ -6,7 +6,7 @@
 // it), so this is defense in depth, not the only layer.
 
 import { z } from 'zod';
-import { notFound } from '../../lib/errors.js';
+import { notFound, badRequest, forbidden } from '../../lib/errors.js';
 import { createOrReuseIntent, createRefund } from '../../modules/payments/index.js';
 import { requestHold, quoteEdit, editBooking, quoteCancel, cancelBooking } from '../../modules/booking/index.js';
 
@@ -14,22 +14,25 @@ const IdParam = z.object({ id: z.string().uuid() }).strict();
 const GuestsSchema = z.object({ adults: z.number().int().nonnegative(), children: z.number().int().nonnegative().default(0) }).strict();
 const AddonSelectionSchema = z
   .object({
-    addonKey: z.string().min(1),
+    addonKey: z.string().min(1).max(64),
     selectionQuantity: z.number().int().positive().optional(),
-    variants: z.array(z.object({ variantKey: z.string().min(1), quantity: z.number().int().positive() }).strict()).min(1),
+    variants: z.array(z.object({ variantKey: z.string().min(1).max(64), quantity: z.number().int().positive() }).strict()).min(1).max(50),
   })
   .strict();
 
 const CreateBookingSchema = z
   .object({
-    packageKey: z.string().min(1),
+    packageKey: z.string().min(1).max(64),
     localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     localStart: z.string().regex(/^\d{2}:\d{2}$/),
     guests: GuestsSchema,
-    addons: z.array(AddonSelectionSchema).optional(),
+    addons: z.array(AddonSelectionSchema).max(50).optional(),
     notes: z.string().max(2000).optional(),
     dietaryNotes: z.string().max(2000).optional(),
-    idempotencyKey: z.string().min(1),
+    idempotencyKey: z.string().min(1).max(128),
+    // Abuse controls: `website` is a honeypot (hidden in the form; a human leaves it empty), `botToken` feeds the optional bot-check hook.
+    website: z.string().max(200).optional(),
+    botToken: z.string().max(2048).optional(),
   })
   .strict();
 
@@ -44,9 +47,12 @@ async function getOwnBookingOr404(pool, bookingId, actor) {
   return rows[0];
 }
 
-export function registerCustomerBookingRoutes(router, { pool, ctx, adapter }) {
+export function registerCustomerBookingRoutes(router, { pool, ctx, adapter, botCheck = { enabled: false, verify: async () => true } }) {
   router.post('/api/bookings', { auth: 'customer', rateLimitTier: 'hold', schema: { body: CreateBookingSchema } }, async (req, res) => {
-    const result = await requestHold(pool, ctx, { ...req.body, source: 'web' }, req.actor, { ip: req.ip });
+    const { website, botToken, ...input } = req.body;
+    if (website) throw badRequest('Invalid request'); // honeypot filled: a bot
+    if (!(await botCheck.verify({ token: botToken, ip: req.ip }))) throw forbidden('Bot check failed');
+    const result = await requestHold(pool, ctx, { ...input, source: 'web' }, req.actor, { ip: req.ip });
     res.status(201).json(result);
   });
 
@@ -96,7 +102,7 @@ export function registerCustomerBookingRoutes(router, { pool, ctx, adapter }) {
     const result = await cancelBooking(pool, ctx, req.params.id, req.actor, {});
     // cancelBooking only decides the amount; money moves through payments.
     if (result.refundAmountCents > 0) {
-      await createRefund(pool, ctx, adapter, { bookingId: req.params.id, amountCents: result.refundAmountCents, reason: 'customer cancellation', actorId: req.actor.uid });
+      await createRefund(pool, ctx, adapter, { bookingId: req.params.id, amountCents: result.refundAmountCents, reason: 'customer cancellation', actorId: req.actor.uid, actorRole: req.actor.role });
     }
     res.json(result);
   });

@@ -135,13 +135,15 @@ function stepDetails() {
   const name = h('input', { name: 'name', autocomplete: 'name', required: true, value: state.details.name ?? '' });
   const email = h('input', { name: 'email', type: 'email', autocomplete: 'email', required: true, value: state.details.email ?? '' });
   const phone = h('input', { name: 'phone', type: 'tel', autocomplete: 'tel', required: true, value: state.details.phone ?? '' });
+  // Honeypot: invisible to people (off-screen, not focusable, hidden from assistive tech); bots tend to fill every field.
+  const trap = h('input', { name: 'website', tabindex: '-1', autocomplete: 'off', 'aria-hidden': 'true', style: 'position:absolute;left:-9999px;width:1px;height:1px;opacity:0' });
   const phoneErr = h('span', { class: 'field-error', id: 'phone-err' });
   phone.setAttribute('aria-describedby', 'phone-err');
   phone.addEventListener('input', () => { const ok = /^(\+|0)[\d\s()-]{7,16}$/.test(phone.value.trim()); phone.setAttribute('aria-invalid', String(!ok)); phoneErr.textContent = ok ? '' : state.S.details.phoneInvalid; });
-  view(3, h('h1', {}, state.S.details.title), h('div', { class: 'card' }, h('label', {}, state.S.details.name, name), h('label', {}, state.S.details.email, email), h('label', {}, state.S.details.phone, phone, phoneErr)),
+  view(3, h('h1', {}, state.S.details.title), h('div', { class: 'card' }, h('label', {}, state.S.details.name, name), h('label', {}, state.S.details.email, email), h('label', {}, state.S.details.phone, phone, phoneErr), trap),
     busyButton(state.S.details.signIn, async () => {
       if (!name.value || !email.validity.valid || phone.getAttribute('aria-invalid') !== 'false') { phone.dispatchEvent(new Event('input')); throw new Error(state.S.details.phoneInvalid); }
-      state.details = { name: name.value, email: email.value, phone: phone.value };
+      state.details = { name: name.value, email: email.value, phone: phone.value, website: trap.value };
       await signIn(name.value, email.value);
       await stepReview();
     }));
@@ -164,7 +166,7 @@ async function stepReview() {
     q.collect_on_arrival_cents ? h('p', {}, `${state.S.review.onArrival}: ${money(q.collect_on_arrival_cents)}`) : null),
     busyButton(state.S.review.payNow, async () => {
       try {
-        state.hold = await api('/api/bookings', { method: 'POST', auth: true, body: { packageKey: state.pkg.key, localDate: state.date, localStart: state.slot, guests: state.guests, addons: state.addons.length ? state.addons : undefined, idempotencyKey: crypto.randomUUID() } });
+        state.hold = await api('/api/bookings', { method: 'POST', auth: true, body: { packageKey: state.pkg.key, localDate: state.date, localStart: state.slot, guests: state.guests, addons: state.addons.length ? state.addons : undefined, idempotencyKey: crypto.randomUUID(), website: state.details.website || undefined } });
       } catch (e) { if (e.code === 'SLOT_UNAVAILABLE') { toast(state.S.errors.slotTaken, { kind: 'error' }); return stepDate(); } throw e; }
       await stepPay();
     }));

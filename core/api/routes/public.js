@@ -11,9 +11,9 @@ import { badRequest } from '../../lib/errors.js';
 const GuestsSchema = z.object({ adults: z.number().int().nonnegative(), children: z.number().int().nonnegative().default(0) }).strict();
 const AddonSelectionSchema = z
   .object({
-    addonKey: z.string().min(1),
+    addonKey: z.string().min(1).max(64),
     selectionQuantity: z.number().int().positive().optional(),
-    variants: z.array(z.object({ variantKey: z.string().min(1), quantity: z.number().int().positive() }).strict()).min(1),
+    variants: z.array(z.object({ variantKey: z.string().min(1).max(64), quantity: z.number().int().positive() }).strict()).min(1).max(50),
   })
   .strict();
 
@@ -38,7 +38,7 @@ export function registerPublicRoutes(router, { pool, ctx, clientConfig = {} }) {
 
   router.post(
     '/api/public/quote',
-    { auth: 'public', schema: { body: z.object({ packageKey: z.string().min(1), guests: GuestsSchema, addons: z.array(AddonSelectionSchema).optional() }).strict() } },
+    { auth: 'public', schema: { body: z.object({ packageKey: z.string().min(1).max(64), guests: GuestsSchema, addons: z.array(AddonSelectionSchema).max(50).optional() }).strict() } },
     (req, res) => {
       res.json(price(ctx.config, req.body));
     }
@@ -53,7 +53,7 @@ export function registerPublicRoutes(router, { pool, ctx, clientConfig = {} }) {
       schema: {
         query: z
           .object({
-            packageKey: z.string().min(1),
+            packageKey: z.string().min(1).max(64),
             month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
             date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
             guests: z.coerce.number().int().positive().max(1000).default(1),

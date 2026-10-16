@@ -64,7 +64,7 @@ Change one secret at a time in `shared/.env`, then `pm2 reload <slug>-web <slug>
 
 ## 9. Stripe webhook outage
 
-Symptoms: customers paid but bookings stay `held` or expire. Stripe retries failed webhooks for up to three days, and the handler is idempotent (deduplicated by event id), so most outages heal themselves once the endpoint is back. After an outage: check Stripe Dashboard > Developers > Webhooks for failed deliveries and resend them. Late payments are handled automatically (booking confirmed if still free, otherwise refunded in full and the customer notified). Then run a reconciliation (`scripts/reconcile-payments.mjs`, dry-run by default; listed in BUILD.md 8.3 and not part of this release) to list bookings whose `paid_cents` disagree with Stripe.
+Symptoms: customers paid but bookings stay `held` or expire. Stripe retries failed webhooks for up to three days, and the handler is idempotent (deduplicated by event id), so most outages heal themselves once the endpoint is back. After an outage: check Stripe Dashboard > Developers > Webhooks for failed deliveries and resend them. Late payments are handled automatically (booking confirmed if still free, otherwise refunded in full and the customer notified). Then run `node scripts/reconcile-payments.mjs` (dry-run by default) to list bookings whose `paid_cents` disagree with Stripe; add `--apply` only after reading the list (it corrects `paid_cents` and audit-logs each change).
 
 ## 10. A stuck hold
 

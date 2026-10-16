@@ -1,5 +1,5 @@
 import express from 'express';
-import { rateLimitMiddleware } from './middleware/rate-limit.js';
+import { rateLimitMiddleware, checkRateLimit } from './middleware/rate-limit.js';
 import { authMiddleware } from './middleware/auth.js';
 import { validationMiddleware } from './middleware/validate.js';
 
@@ -19,6 +19,10 @@ const VALID_AUTH_TIERS = ['public', 'customer', 'staff', 'admin', 'signed-webhoo
 export function createRouterFactory({ pool, authAdapter, rateLimitTiers }) {
   const router = express.Router();
 
+  // Failed or missing credentials count against the 'auth' tier per IP, so
+  // token guessing is throttled much harder than normal traffic (BUILD.md 10).
+  const authFailureLimiter = async (req) => !(await checkRateLimit(pool, { bucket: `auth:${req.ip}`, ...rateLimitTiers.auth }));
+
   function register(method) {
     return (path, options, handler) => {
       if (!options || typeof options !== 'object') {
@@ -34,7 +38,7 @@ export function createRouterFactory({ pool, authAdapter, rateLimitTiers }) {
       router[method](
         path,
         rateLimitMiddleware(pool, rateLimitTiers, tierName, identify),
-        authMiddleware(authAdapter, options.auth),
+        authMiddleware(authAdapter, options.auth, { onFailure: authFailureLimiter }),
         validationMiddleware(options.schema),
         wrapAsync(handler)
       );
