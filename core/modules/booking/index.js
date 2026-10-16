@@ -367,7 +367,13 @@ export async function confirmOrReleaseLatePayment(pool, ctx, bookingId, { paidCe
     const booking = rows[0];
     if (!booking) throw notFound('booking not found');
 
-    const pkg = getPackage(config, booking.package_key);
+    // A booking the customer or admin deliberately cancelled is never
+    // reclaimable, no matter how much capacity re-opened up — only a
+    // booking that simply ran out the clock (held -> expired, or still
+    // held) is eligible for revival here.
+    const reclaimable = booking.state === 'held' || booking.state === 'expired';
+
+    const pkg = reclaimable ? getPackage(config, booking.package_key) : null;
     const requirements = pkg ? resolveConsumption(config, pkg, booking.guests_total) : [];
     const range = pkg ? bufferedRange(booking.starts_at, booking.ends_at, pkg.buffer_before_min, pkg.buffer_after_min, time) : null;
 
@@ -387,10 +393,21 @@ export async function confirmOrReleaseLatePayment(pool, ctx, bookingId, { paidCe
     if (stillAvailable) {
       // The sweeper or the lazy-expiry above may already have deactivated
       // this booking's own consumption rows (and/or flipped its state to
-      // 'expired') — reclaim the slot and confirm.
+      // 'expired') — reclaim the slot and confirm. This deliberately does
+      // NOT go through confirmBookingForPayment/transition(): the general
+      // state table keeps 'expired' fully terminal on purpose, since a
+      // generic caller must never confirm an expired booking without
+      // first re-checking capacity. This UPDATE is the one place that
+      // exception is allowed, precisely because the capacity re-check
+      // just above it, inside this same transaction, is what makes it safe.
       await client.query('UPDATE booking_consumption SET active = true WHERE booking_id = $1', [bookingId]);
-      const confirmed = await confirmBookingForPayment(client, bookingId, { paidCents });
-      return { outcome: 'confirmed', booking: confirmed };
+      const { rows: confirmedRows } = await client.query(
+        `UPDATE bookings SET state = 'confirmed', payment_status = 'paid', paid_cents = $1,
+            confirmed_at = COALESCE(confirmed_at, now()), updated_at = now(), version = version + 1
+          WHERE id = $2 RETURNING *`,
+        [paidCents, bookingId]
+      );
+      return { outcome: 'confirmed', booking: confirmedRows[0] };
     }
 
     await client.query('UPDATE booking_consumption SET active = false WHERE booking_id = $1', [bookingId]);
@@ -408,6 +425,260 @@ export async function confirmOrReleaseLatePayment(pool, ctx, bookingId, { paidCe
     const { rows: finalRows } = await client.query('SELECT * FROM bookings WHERE id = $1', [bookingId]);
     return { outcome: 'refund_required', booking: finalRows[0] };
   });
+}
+
+// --- Edit, move, cancel (BUILD.md 8.2, bugs 12 and 13) ----------------------
+// Deliberately implemented here, in the booking module, rather than in a
+// file that also imports payments — payments already imports booking
+// (confirmBookingForPayment etc.), so booking importing payments back would
+// be a cycle. Instead, every function below only ever changes `bookings`,
+// `booking_consumption`, `booking_items` and `audit_log` (all booking-owned)
+// and returns a `{ ..., deltaCents }` or `{ ..., refundAmountCents }` the
+// CALLER acts on by calling into payments afterward (createAdjustmentIntent
+// or createRefund) if it's non-zero. That orchestration belongs at the API
+// route layer (Phase 7/8), which already has to coordinate both modules —
+// it is not "venue logic in core", it's ordinary cross-module composition
+// at the entry point, the same shape every HTTP handler already has.
+//
+// New consumption rows inserted here (for the booking's new slot) are not a
+// second "booking creation" path — hard rule 4 is about preventing an
+// uncoordinated path that bypasses the lock-and-check protocol (the bug 1/2
+// class of problem); an edit goes through the identical
+// lock -> lazily-expire -> check-capacity-excluding-self protocol as
+// createBooking, just against an existing row instead of a new one.
+
+// core/lib/db.js configures pg to return DATE columns as plain
+// 'YYYY-MM-DD' strings (never a JS Date — see its own comment for why:
+// Date.toISOString() silently shifts the calendar date on any server not
+// running in UTC). The Date branch here is defense in depth only, using
+// LOCAL getters (not toISOString/getUTC*) to match how such a Date would
+// have been constructed, in case anything upstream of this call ever
+// hands back a real Date for a DATE column.
+function formatLocalDate(value) {
+  if (value instanceof Date) {
+    const y = value.getFullYear();
+    const m = String(value.getMonth() + 1).padStart(2, '0');
+    const d = String(value.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return String(value).slice(0, 10);
+}
+function formatLocalTime(value) {
+  return String(value).slice(0, 5);
+}
+
+// Policy is validated at config load to be sorted descending by
+// hours_before with a trailing { hours_before: 0 } catch-all (core/lib/config.js),
+// so the first rule whose hours_before is <= hoursBeforeStart is always the
+// most specific match.
+export function refundPercentForHours(policy, hoursBeforeStart) {
+  for (const rule of policy) {
+    if (hoursBeforeStart >= rule.hours_before) return rule.percent;
+  }
+  return 0;
+}
+
+async function reconstructAddonSelections(clientOrPool, bookingId) {
+  const { rows } = await clientOrPool.query('SELECT addon_key, variant_key, quantity FROM booking_items WHERE booking_id = $1', [bookingId]);
+  const byAddon = new Map();
+  for (const row of rows) {
+    if (!byAddon.has(row.addon_key)) byAddon.set(row.addon_key, []);
+    byAddon.get(row.addon_key).push({ variantKey: row.variant_key, quantity: row.quantity });
+  }
+  return [...byAddon.entries()].map(([addonKey, variants]) => ({ addonKey, variants }));
+}
+
+// Read-only preview — no locks, no writes. Capacity could theoretically
+// change between this call and a real editBooking/moveBooking, which is an
+// acceptable, inherent property of any "quote" (the real edit re-checks
+// atomically under its own locks regardless of what the quote said).
+export async function quoteEdit(pool, ctx, bookingId, changes) {
+  const { rows } = await pool.query('SELECT * FROM bookings WHERE id = $1', [bookingId]);
+  const before = rows[0];
+  if (!before) throw notFound('booking not found');
+
+  const packageKey = changes.packageKey ?? before.package_key;
+  const pkg = getPackage(ctx.config, packageKey);
+  if (!pkg) throw badRequest(`unknown package key "${packageKey}"`);
+  const guests = changes.guests ?? { adults: before.guests_total - before.guests_children, children: before.guests_children };
+  const addons = changes.addons ?? (await reconstructAddonSelections(pool, bookingId));
+
+  const priced = price(ctx.config, { packageKey, guests, addons });
+  const deltaCents = priced.total_cents - before.paid_cents;
+  return { newTotalCents: priced.total_cents, deltaCents, requiresPayment: deltaCents > 0, refundCents: deltaCents < 0 ? -deltaCents : 0 };
+}
+
+// Shared by editBooking (customer) and moveBooking (admin) — identical
+// re-price / re-check-capacity-excluding-self / replace-consumption /
+// replace-items / audit-log mechanics, differing only in cutoff
+// enforcement and whether the price difference is waived.
+async function performEdit(pool, ctx, bookingId, changes, actor, { requireCutoff, waiveDelta = false, auditAction, cancelReason = null }) {
+  const { config, time } = ctx;
+
+  const result = await withTransaction(pool, async (client) => {
+    const { rows } = await client.query('SELECT * FROM bookings WHERE id = $1 FOR UPDATE', [bookingId]);
+    const before = rows[0];
+    if (!before) throw notFound('booking not found');
+    if (!['held', 'confirmed'].includes(before.state)) {
+      throw new AppError(ErrorCodes.ILLEGAL_TRANSITION, `cannot edit a booking in state "${before.state}"`, { status: 409 });
+    }
+
+    if (requireCutoff) {
+      const hoursBeforeStart = time.diffMinutes(before.starts_at, time.now()) / 60;
+      if (hoursBeforeStart < config.policies.customer_edit_cutoff_hours) {
+        throw conflict('CONFLICT', `editing is no longer allowed within ${config.policies.customer_edit_cutoff_hours}h of the booking start`);
+      }
+    }
+
+    const packageKey = changes.packageKey ?? before.package_key;
+    const pkg = getPackage(config, packageKey);
+    if (!pkg) throw badRequest(`unknown package key "${packageKey}"`);
+    const guests = changes.guests ?? { adults: before.guests_total - before.guests_children, children: before.guests_children };
+    const localDate = changes.localDate ?? formatLocalDate(before.local_date);
+    const localStart = changes.localStart ?? formatLocalTime(before.local_start);
+    const addons = changes.addons ?? (await reconstructAddonSelections(client, bookingId));
+
+    const priced = price(config, { packageKey, guests, addons });
+    const offerable = isSlotOfferable({ config, packageKey, localDate, localStart, time });
+    if (!offerable) throw conflict('SLOT_UNAVAILABLE', `"${packageKey}" is not offered at ${localDate} ${localStart}`);
+
+    const startsAtUtc = time.localToUTC(localDate, localStart);
+    const endsAtUtc = time.addMinutes(startsAtUtc, pkg.duration_min);
+    const requirements = resolveConsumption(config, pkg, priced.guests.total);
+    const range = bufferedRange(startsAtUtc, endsAtUtc, pkg.buffer_before_min, pkg.buffer_after_min, time);
+
+    await lockResourcesInOrder(client, requirements.map((r) => r.resourceKey));
+    await lazilyExpireHolds(client, time);
+    // excludeBookingId: bug 13's "edit-excludes-own-consumption" — this
+    // booking's own (pre-edit) consumption rows must never count against
+    // itself when re-checking the new slot/guest count.
+    await assertCapacityAvailable(client, { requirements, range, excludeBookingId: bookingId });
+
+    await client.query('UPDATE booking_consumption SET active = false WHERE booking_id = $1', [bookingId]);
+    for (const req of requirements) {
+      await client.query(
+        `INSERT INTO booking_consumption (id, booking_id, resource_key, units, during, active, exclusive)
+           VALUES ($1, $2, $3, $4, tstzrange($5::timestamptz, $6::timestamptz, '[)'), true, $7)`,
+        [newId(), bookingId, req.resourceKey, req.units, range.from.toISO(), range.to.toISO(), req.exclusive]
+      );
+    }
+
+    await client.query('DELETE FROM booking_items WHERE booking_id = $1', [bookingId]);
+    for (const line of priced.lines) {
+      if (line.kind !== 'addon') continue;
+      await client.query(
+        `INSERT INTO booking_items (id, booking_id, addon_key, variant_key, quantity, unit_price_cents, charge_at, line_total_cents)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [newId(), bookingId, line.key, line.variantKey, line.quantity, line.unit_price_cents, line.charge_at, line.line_total_cents]
+      );
+    }
+
+    // "Compute the delta against what was paid" (BUILD.md 8.2) — not
+    // against the old total_cents. total_cents itself always reflects the
+    // real new price (accurate reporting/revenue), even when waiveDelta
+    // means the caller won't actually charge or refund that difference.
+    const rawDeltaCents = priced.total_cents - before.paid_cents;
+    const deltaCents = waiveDelta ? 0 : rawDeltaCents;
+
+    const { rows: updatedRows } = await client.query(
+      `UPDATE bookings SET package_key = $1, starts_at = $2, ends_at = $3, local_date = $4, local_start = $5, duration_min = $6,
+          guests_total = $7, guests_children = $8, total_cents = $9, pricing_snapshot = $10, config_hash = $11,
+          updated_at = now(), version = version + 1
+        WHERE id = $12 RETURNING *`,
+      [packageKey, startsAtUtc.toISO(), endsAtUtc.toISO(), localDate, localStart, pkg.duration_min,
+       priced.guests.total, priced.guests.children, priced.total_cents, JSON.stringify(priced), ctx.configHash, bookingId]
+    );
+    const after = updatedRows[0];
+
+    await client.query(
+      `INSERT INTO audit_log (id, actor_id, actor_role, action, entity, entity_id, before, after)
+         VALUES ($1, $2, $3, $4, 'bookings', $5, $6, $7)`,
+      [newId(), actor.uid, actor.role, auditAction, bookingId, JSON.stringify(before), JSON.stringify(after)]
+    );
+
+    return { booking: after, deltaCents, rawDeltaCents, ref: after.ref };
+  });
+
+  ctx.bus?.emit(requireCutoff ? 'booking.edited' : 'booking.moved', { bookingId });
+  return result;
+}
+
+// Customer self-service edit: date, slot, guests, add-ons, within
+// customer_edit_cutoff_hours. The caller creates an adjustment payment if
+// `deltaCents > 0`, or a refund if `deltaCents < 0` (payments.createRefund
+// — refund-never-exceeds-paid applies exactly as it does everywhere else).
+export async function editBooking(pool, ctx, bookingId, changes, actor) {
+  if (actor.role !== 'customer') throw forbidden('editBooking is for the customer self-service path only — admin uses moveBooking');
+  return performEdit(pool, ctx, bookingId, changes, actor, { requireCutoff: true, auditAction: 'booking_edited' });
+}
+
+// Admin move/rebook: no cutoff, a required reason, and the option to waive
+// the price difference. The ref and any existing payment are untouched —
+// this UPDATEs the existing row, it never creates a new one (bug 12).
+export async function moveBooking(pool, ctx, bookingId, changes, actor, { reason, waiveDelta = false } = {}) {
+  if (!['staff', 'admin'].includes(actor.role)) throw forbidden('moveBooking requires staff or admin role');
+  if (!reason) throw badRequest('moveBooking requires a reason');
+  return performEdit(pool, ctx, bookingId, changes, actor, { requireCutoff: false, waiveDelta, auditAction: 'booking_moved' });
+}
+
+// Read-only preview of what a cancellation would refund right now.
+export async function quoteCancel(pool, ctx, bookingId) {
+  const { rows } = await pool.query('SELECT * FROM bookings WHERE id = $1', [bookingId]);
+  const booking = rows[0];
+  if (!booking) throw notFound('booking not found');
+  const hoursBeforeStart = ctx.time.diffMinutes(booking.starts_at, ctx.time.now()) / 60;
+  const percent = refundPercentForHours(ctx.config.policies.refund, hoursBeforeStart);
+  const refundCents = Math.round((booking.paid_cents * percent) / 100);
+  return { hoursBeforeStart, percent, refundCents };
+}
+
+// Customer cancel applies the refund policy exactly; admin cancel may
+// override the amount (any amount, with a reason — BUILD.md 8.2). The
+// caller issues the actual payments.createRefund afterward if
+// refundAmountCents > 0, same pattern as editBooking/moveBooking's delta.
+export async function cancelBooking(pool, ctx, bookingId, actor, { reason = null, overrideAmountCents = null } = {}) {
+  if (['staff', 'admin'].includes(actor.role) && !reason) {
+    throw badRequest('admin cancellation requires a reason');
+  }
+
+  const result = await withTransaction(pool, async (client) => {
+    const { rows } = await client.query('SELECT * FROM bookings WHERE id = $1 FOR UPDATE', [bookingId]);
+    const before = rows[0];
+    if (!before) throw notFound('booking not found');
+
+    const hoursBeforeStart = ctx.time.diffMinutes(before.starts_at, ctx.time.now()) / 60;
+    const percent = refundPercentForHours(ctx.config.policies.refund, hoursBeforeStart);
+    const policyAmountCents = Math.round((before.paid_cents * percent) / 100);
+
+    let refundAmountCents;
+    if (actor.role === 'customer') {
+      const owner = await client.query('SELECT 1 FROM customers WHERE id = $1 AND auth_uid = $2', [before.customer_id, actor.uid]);
+      if (owner.rows.length === 0) throw forbidden('not your booking');
+      refundAmountCents = policyAmountCents;
+    } else {
+      refundAmountCents = overrideAmountCents ?? policyAmountCents;
+      const available = before.paid_cents - before.refunded_cents;
+      if (refundAmountCents > available) {
+        throw conflict('CONFLICT', `override refund ${refundAmountCents} exceeds available ${available}`);
+      }
+    }
+
+    const nextState = transition(before.state, 'CANCEL');
+    const { rows: updated } = await client.query(
+      `UPDATE bookings SET state = $1, cancelled_at = now(), cancel_reason = $2, updated_at = now(), version = version + 1 WHERE id = $3 RETURNING *`,
+      [nextState, reason ?? 'customer cancelled', bookingId]
+    );
+    await client.query('UPDATE booking_consumption SET active = false WHERE booking_id = $1', [bookingId]);
+    await client.query(
+      `INSERT INTO audit_log (id, actor_id, actor_role, action, entity, entity_id, before, after)
+         VALUES ($1, $2, $3, 'booking_cancelled', 'bookings', $4, $5, $6)`,
+      [newId(), actor.uid, actor.role, bookingId, JSON.stringify(before), JSON.stringify(updated[0])]
+    );
+    return { booking: updated[0], refundAmountCents };
+  });
+
+  ctx.bus?.emit('booking.canceled', { bookingId });
+  return result;
 }
 
 export { transition, BOOKING_STATES, BOOKING_EVENTS } from './state-machine.js';

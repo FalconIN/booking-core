@@ -27,16 +27,30 @@ id and react to its events, they don't write booking rows directly.
 - `resolveConsumption(config, pkg, guestsTotal)` / `assertCapacityAvailable(client, {...})`
   — capacity resolution and the overlap check, split out so they're testable
   without a running transaction wrapper.
+- `quoteEdit` / `editBooking` (customer, cutoff-enforced) and `quoteCancel` /
+  `cancelBooking` (customer: policy refund; admin: any amount + reason) and
+  `moveBooking` (admin: no cutoff, reason required, `waiveDelta` option).
+  Each returns `{ deltaCents }` or `{ refundAmountCents }` for the caller to
+  act on via `payments.createAdjustmentIntent`/`createRefund` — this module
+  never calls into payments itself (see "what it must never touch").
+- `refundPercentForHours(policy, hoursBeforeStart)` — the pure refund-policy
+  lookup shared by `quoteCancel`/`cancelBooking`.
 
 ## What it must never touch
 
 - `customers` rows directly — go through `core/modules/customers`'s exported
   functions (`findOrCreateCustomerByAuthUid`, `createWalkInCustomer`).
-- `payments` / `notifications_outbox` — those are Phase 4/5 concerns that
-  react to this module's events (`booking.held`, `booking.confirmed`, ...),
-  not things this module writes.
+- `payments` module code, even though `payments` imports *from* this module
+  (`confirmBookingForPayment` etc.) — the reverse would be a cycle. Edit/
+  move/cancel return a delta/refund amount; the caller (an API route)
+  orchestrates the actual payments call. `notifications_outbox` is reacted
+  to via the event bus (`ctx.bus?.emit(...)`), never written directly.
 - Raw `Date` arithmetic or its own DST reasoning — always go through
-  `core/lib/time.js`.
+  `core/lib/time.js`. `formatLocalDate`'s Date-branch (defense in depth
+  only — `core/lib/db.js` configures pg to never hand back a DATE column
+  as a `Date` in the first place) uses local getters, never
+  `toISOString()`/`getUTC*` — see DECISIONS.md D6.3 for the bug that taught
+  us why that distinction matters.
 
 ## Invariants the tests protect
 

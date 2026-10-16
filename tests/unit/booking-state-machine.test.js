@@ -29,7 +29,7 @@ describe('booking state machine: transition(state, event)', () => {
     }
   });
 
-  test('terminal states accept no events at all', () => {
+  test('terminal states accept no events at all (expired\'s late-payment revival is a deliberate exception inside confirmOrReleaseLatePayment, never exposed as a generic transition)', () => {
     for (const state of ['completed', 'expired', 'cancelled', 'no_show']) {
       for (const event of BOOKING_EVENTS) {
         assert.throws(() => transition(state, event));

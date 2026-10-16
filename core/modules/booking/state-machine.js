@@ -14,6 +14,13 @@ const TRANSITIONS = {
   held: { CONFIRM: 'confirmed', EXPIRE: 'expired', CANCEL: 'cancelled' },
   confirmed: { CANCEL: 'cancelled', COMPLETE: 'completed', NO_SHOW: 'no_show' },
   completed: {},
+  // 'expired' stays fully terminal in the *general* table on purpose: a
+  // generic caller must never be able to confirm an expired booking
+  // without first re-checking capacity (bug 19's late-payment path — the
+  // slot may have been given to someone else in the meantime). That
+  // narrow, already-capacity-verified revival is handled as a deliberate
+  // exception inside confirmOrReleaseLatePayment itself (core/modules/
+  // booking/index.js), not exposed here as a transition anyone could take.
   expired: {},
   cancelled: {},
   no_show: {},

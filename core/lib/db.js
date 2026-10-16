@@ -8,6 +8,17 @@ import pg from 'pg';
 
 const { Pool } = pg;
 
+// pg's default DATE (oid 1082) parser builds a JS Date from LOCAL
+// calendar components, which is fine until something calls .toISOString()
+// or any other UTC-based accessor on it — that silently shifts the
+// calendar date by the server process's own UTC offset. On a server
+// running in Pacific/Auckland (UTC+13), formatting a `bookings.local_date`
+// value this way lands on the PREVIOUS day. This is exactly the class of
+// bug hard rule 3 exists to prevent ("no raw Date offsets outside
+// time.js") — simplest fix is to never let a DATE column become a Date
+// object at all: return the raw 'YYYY-MM-DD' string pg already has.
+pg.types.setTypeParser(1082, (value) => value);
+
 export function createPool({ connectionString, max = 10 } = {}) {
   if (!connectionString) {
     throw new Error('createPool requires a connectionString (use env.DATABASE_URL, never MIGRATE_DATABASE_URL)');

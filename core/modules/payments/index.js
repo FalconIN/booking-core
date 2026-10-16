@@ -43,8 +43,19 @@ export function afterpayEligible(config, amountCents) {
   return amountCents >= AFTERPAY_NZD_MIN_CENTS && amountCents <= AFTERPAY_NZD_MAX_CENTS;
 }
 
+// core/lib/db.js configures pg to return DATE columns as plain
+// 'YYYY-MM-DD' strings, never a JS Date (Date.toISOString() silently
+// shifts the calendar date on any server not running in UTC). The Date
+// branch here is defense in depth, using LOCAL getters to match how such
+// a Date would have been constructed.
 function formatLocalDate(value) {
-  return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
+  if (value instanceof Date) {
+    const y = value.getFullYear();
+    const m = String(value.getMonth() + 1).padStart(2, '0');
+    const d = String(value.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return String(value).slice(0, 10);
 }
 function formatLocalTime(value) {
   return String(value).slice(0, 5);
