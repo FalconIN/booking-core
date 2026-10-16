@@ -492,10 +492,22 @@ async function reconstructAddonSelections(clientOrPool, bookingId) {
 // change between this call and a real editBooking/moveBooking, which is an
 // acceptable, inherent property of any "quote" (the real edit re-checks
 // atomically under its own locks regardless of what the quote said).
-export async function quoteEdit(pool, ctx, bookingId, changes) {
+// `actor` is required for ownership enforcement: a customer may only quote
+// their own booking (ownership-idor-all-customer-routes). Admin/staff pass
+// an actor too, just never fail the check (resolveCustomer's owns-check
+// below only runs for role 'customer').
+async function assertOwnsBookingOrAdmin(clientOrPool, booking, actor) {
+  if (actor.role === 'customer') {
+    const owner = await clientOrPool.query('SELECT 1 FROM customers WHERE id = $1 AND auth_uid = $2', [booking.customer_id, actor.uid]);
+    if (owner.rows.length === 0) throw forbidden('not your booking');
+  }
+}
+
+export async function quoteEdit(pool, ctx, bookingId, changes, actor) {
   const { rows } = await pool.query('SELECT * FROM bookings WHERE id = $1', [bookingId]);
   const before = rows[0];
   if (!before) throw notFound('booking not found');
+  await assertOwnsBookingOrAdmin(pool, before, actor);
 
   const packageKey = changes.packageKey ?? before.package_key;
   const pkg = getPackage(ctx.config, packageKey);
@@ -519,6 +531,7 @@ async function performEdit(pool, ctx, bookingId, changes, actor, { requireCutoff
     const { rows } = await client.query('SELECT * FROM bookings WHERE id = $1 FOR UPDATE', [bookingId]);
     const before = rows[0];
     if (!before) throw notFound('booking not found');
+    await assertOwnsBookingOrAdmin(client, before, actor);
     if (!['held', 'confirmed'].includes(before.state)) {
       throw new AppError(ErrorCodes.ILLEGAL_TRANSITION, `cannot edit a booking in state "${before.state}"`, { status: 409 });
     }
@@ -622,10 +635,11 @@ export async function moveBooking(pool, ctx, bookingId, changes, actor, { reason
 }
 
 // Read-only preview of what a cancellation would refund right now.
-export async function quoteCancel(pool, ctx, bookingId) {
+export async function quoteCancel(pool, ctx, bookingId, actor) {
   const { rows } = await pool.query('SELECT * FROM bookings WHERE id = $1', [bookingId]);
   const booking = rows[0];
   if (!booking) throw notFound('booking not found');
+  await assertOwnsBookingOrAdmin(pool, booking, actor);
   const hoursBeforeStart = ctx.time.diffMinutes(booking.starts_at, ctx.time.now()) / 60;
   const percent = refundPercentForHours(ctx.config.policies.refund, hoursBeforeStart);
   const refundCents = Math.round((booking.paid_cents * percent) / 100);
@@ -650,10 +664,10 @@ export async function cancelBooking(pool, ctx, bookingId, actor, { reason = null
     const percent = refundPercentForHours(ctx.config.policies.refund, hoursBeforeStart);
     const policyAmountCents = Math.round((before.paid_cents * percent) / 100);
 
+    await assertOwnsBookingOrAdmin(client, before, actor);
+
     let refundAmountCents;
     if (actor.role === 'customer') {
-      const owner = await client.query('SELECT 1 FROM customers WHERE id = $1 AND auth_uid = $2', [before.customer_id, actor.uid]);
-      if (owner.rows.length === 0) throw forbidden('not your booking');
       refundAmountCents = policyAmountCents;
     } else {
       refundAmountCents = overrideAmountCents ?? policyAmountCents;
@@ -680,6 +694,33 @@ export async function cancelBooking(pool, ctx, bookingId, actor, { reason = null
   ctx.bus?.emit('booking.canceled', { bookingId });
   return result;
 }
+
+// Complete / no-show (BUILD.md 8.2): admin actions, audit-logged. Both are
+// simple state transitions with no capacity/payment side effects — the
+// resource's consumption window has already passed by the time either is
+// recorded, so there's nothing left to release.
+async function applyTerminalEvent(pool, bookingId, actor, event, action) {
+  if (!['staff', 'admin'].includes(actor.role)) throw forbidden(`${action} requires staff or admin role`);
+  return withTransaction(pool, async (client) => {
+    const { rows } = await client.query('SELECT * FROM bookings WHERE id = $1 FOR UPDATE', [bookingId]);
+    const before = rows[0];
+    if (!before) throw notFound('booking not found');
+    const nextState = transition(before.state, event);
+    const { rows: updated } = await client.query(
+      `UPDATE bookings SET state = $1, updated_at = now(), version = version + 1 WHERE id = $2 RETURNING *`,
+      [nextState, bookingId]
+    );
+    await client.query(
+      `INSERT INTO audit_log (id, actor_id, actor_role, action, entity, entity_id, before, after)
+         VALUES ($1, $2, $3, $4, 'bookings', $5, $6, $7)`,
+      [newId(), actor.uid, actor.role, action, bookingId, JSON.stringify(before), JSON.stringify(updated[0])]
+    );
+    return { booking: updated[0] };
+  });
+}
+
+export const completeBooking = (pool, bookingId, actor) => applyTerminalEvent(pool, bookingId, actor, 'COMPLETE', 'booking_completed');
+export const markNoShow = (pool, bookingId, actor) => applyTerminalEvent(pool, bookingId, actor, 'NO_SHOW', 'booking_no_show');
 
 export { transition, BOOKING_STATES, BOOKING_EVENTS } from './state-machine.js';
 export { lazilyExpireHolds, sweepExpiredHolds, abandonHold } from './holds.js';

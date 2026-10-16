@@ -47,7 +47,7 @@ describe('createOrReuseIntent', () => {
     const { intent, payment } = await createOrReuseIntent(pool, ctx, adapter, booking.id);
     assert.equal(intent.amount, booking.pricing_snapshot.charge_now_cents);
     assert.equal(payment.kind, 'initial');
-    assert.equal(payment.provider, 'stripe'); // the fake adapter impersonates Stripe's shape — see providerColumn() in payments/index.js
+    assert.equal(payment.provider, 'fake'); // each adapter's payments are recorded under its own name (migration 0003)
   });
 
   test('a second call reuses the existing non-terminal intent instead of creating a new payments row', async () => {

@@ -2,12 +2,12 @@
 // module — booking must call through here rather than writing the
 // customers table itself, per "modules own their tables").
 //
-// Privacy tools (export, correction, anonymise — BUILD.md 8.4) are deferred:
-// they're exposed as admin actions (section 8.6 "Customers: ... export,
-// anonymise"), so they're built alongside the admin module rather than
-// stubbed empty here now (see DECISIONS.md).
+// Privacy tools (export, correction, anonymise — BUILD.md 8.4, NZ Privacy
+// Act 2020 mindset) are built now, alongside the admin module that exposes
+// them (section 8.6 "Customers: ... export, anonymise") — see DECISIONS.md D3.11.
 
 import { newId } from '../../lib/ids.js';
+import { notFound, badRequest } from '../../lib/errors.js';
 
 // Web bookings resolve the customer from the verified auth token. Race-safe
 // across two concurrent first-time requests from the same new customer via
@@ -30,7 +30,20 @@ export async function findOrCreateCustomerByAuthUid(pool, { authUid, email = nul
 // Picking an existing customer by search is an admin-UI concern (8.6),
 // out of scope here — the admin route passes `customerId` instead when the
 // customer already has a profile.
+// E.164 normalisation, NZ default (+64) � BUILD.md 8.4. Rejects anything that
+// can't be a valid number at the boundary.
+export function normalisePhone(raw) {
+  const compact = String(raw).replace(/[\s().-]/g, '');
+  let e164;
+  if (/^\+\d+$/.test(compact)) e164 = compact;
+  else if (/^00\d+$/.test(compact)) e164 = `+${compact.slice(2)}`;
+  else if (/^0\d+$/.test(compact)) e164 = `+64${compact.slice(1)}`;
+  if (!e164 || !/^\+[1-9]\d{7,14}$/.test(e164)) throw badRequest('invalid phone number');
+  return e164;
+}
+
 export async function createWalkInCustomer(pool, { email = null, phone = null, name = null }) {
+  if (phone) phone = normalisePhone(phone);
   const { rows } = await pool.query(
     `INSERT INTO customers (id, auth_uid, email, phone_e164, name) VALUES ($1, NULL, $2, $3, $4) RETURNING *`,
     [newId(), email, phone, name]
@@ -41,4 +54,83 @@ export async function createWalkInCustomer(pool, { email = null, phone = null, n
 export async function getCustomerById(pool, id) {
   const { rows } = await pool.query('SELECT * FROM customers WHERE id = $1', [id]);
   return rows[0] ?? null;
+}
+
+// Admin list/search (BUILD.md 8.6: "Customers: list, search ..."). Search
+// matches name, email or phone — the same three fields the admin bookings
+// table searches a booking's owner by.
+export async function listCustomers(pool, { search = null, limit = 50, offset = 0 } = {}) {
+  if (search) {
+    const { rows } = await pool.query(
+      `SELECT * FROM customers WHERE anonymised_at IS NULL
+         AND (name ILIKE $1 OR email ILIKE $1 OR phone_e164 ILIKE $1)
+       ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
+      [`%${search}%`, limit, offset]
+    );
+    return rows;
+  }
+  const { rows } = await pool.query('SELECT * FROM customers WHERE anonymised_at IS NULL ORDER BY created_at DESC LIMIT $1 OFFSET $2', [limit, offset]);
+  return rows;
+}
+
+// Detail + booking history (BUILD.md 8.6: "... detail, history, export, anonymise").
+export async function getCustomerDetail(pool, id) {
+  const customer = await getCustomerById(pool, id);
+  if (!customer) throw notFound('customer not found');
+  const { rows: bookings } = await pool.query(
+    'SELECT id, ref, package_key, state, payment_status, local_date, local_start, total_cents FROM bookings WHERE customer_id = $1 ORDER BY local_date DESC, local_start DESC',
+    [id]
+  );
+  return { customer, bookings };
+}
+
+// Export everything held for a customer (NZ Privacy Act 2020 mindset:
+// "admin can export everything held for a customer as JSON" — BUILD.md 8.4).
+export async function exportCustomerData(pool, id) {
+  const customer = await getCustomerById(pool, id);
+  if (!customer) throw notFound('customer not found');
+  const { rows: bookings } = await pool.query('SELECT * FROM bookings WHERE customer_id = $1 ORDER BY created_at', [id]);
+  const bookingIds = bookings.map((b) => b.id);
+  const { rows: payments } = bookingIds.length
+    ? await pool.query('SELECT * FROM payments WHERE booking_id = ANY($1) ORDER BY created_at', [bookingIds])
+    : { rows: [] };
+  return { customer, bookings, payments };
+}
+
+// Anonymise: replace personal fields, keep financial records and booking
+// history without identity (BUILD.md 8.4). Audit-logged. Idempotent — a
+// second call on an already-anonymised customer is a safe no-op.
+export async function anonymiseCustomer(pool, id, actor) {
+  const customer = await getCustomerById(pool, id);
+  if (!customer) throw notFound('customer not found');
+  if (customer.anonymised_at) return customer;
+
+  const { rows } = await pool.query(
+    `UPDATE customers SET name = NULL, email = NULL, phone_e164 = NULL, auth_uid = NULL, anonymised_at = now() WHERE id = $1 RETURNING *`,
+    [id]
+  );
+  await pool.query(
+    `INSERT INTO audit_log (id, actor_id, actor_role, action, entity, entity_id, before, after)
+       VALUES ($1, $2, $3, 'customer_anonymised', 'customers', $4, $5, $6)`,
+    [newId(), actor.uid, actor.role, id, JSON.stringify(customer), JSON.stringify(rows[0])]
+  );
+  return rows[0];
+}
+
+// Admin correction of a customer's details (BUILD.md 8.4). Audit-logged with
+// before/after. Anonymised customers can't be edited back into identity.
+export async function correctCustomer(pool, id, { name, email, phone }, actor) {
+  const customer = await getCustomerById(pool, id);
+  if (!customer) throw notFound('customer not found');
+  if (customer.anonymised_at) throw badRequest('customer is anonymised');
+  const { rows } = await pool.query(
+    `UPDATE customers SET name = COALESCE($2, name), email = COALESCE($3, email), phone_e164 = COALESCE($4, phone_e164) WHERE id = $1 RETURNING *`,
+    [id, name ?? null, email ?? null, phone ? normalisePhone(phone) : null]
+  );
+  await pool.query(
+    `INSERT INTO audit_log (id, actor_id, actor_role, action, entity, entity_id, before, after)
+       VALUES ($1, $2, $3, 'customer_corrected', 'customers', $4, $5, $6)`,
+    [newId(), actor.uid, actor.role, id, JSON.stringify(customer), JSON.stringify(rows[0])]
+  );
+  return rows[0];
 }

@@ -83,12 +83,11 @@ function emit(ctx, event, payload) {
   ctx.bus?.emit(event, payload);
 }
 
-// payments.provider is constrained to ('stripe', 'manual') — the fake
-// adapter impersonates Stripe's shape (same intent/refund objects, same
-// status strings), so a payment it records is a "stripe" payment as far as
-// the data model is concerned, same as the real adapter's.
+// payments.provider is one of ('stripe', 'fake', 'manual') (0003): each
+// adapter's payments are recorded under its own name, so fake/dev money can
+// never be mistaken for real Stripe money in reports or reconciliation.
 function providerColumn(adapter) {
-  return adapter.kind === 'manual' ? 'manual' : 'stripe';
+  return adapter.kind === 'manual' ? 'manual' : adapter.kind === 'fake' ? 'fake' : 'stripe';
 }
 
 // Bug 5: the description/metadata must never be left stale after a state
@@ -216,7 +215,7 @@ export async function createRefund(pool, ctx, adapter, { bookingId, amountCents,
 
     let providerRef = null;
     let status = 'succeeded';
-    if (payment.provider === 'stripe') {
+    if (payment.provider !== 'manual') {
       const idempotencyKey = `refund:${payment.id}:${newId()}`;
       const refund = await adapter.createRefund({ paymentIntentId: payment.provider_ref, amountCents, reason }, idempotencyKey);
       providerRef = refund.id;

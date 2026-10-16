@@ -81,11 +81,11 @@ describe('refundPercentForHours (pure)', () => {
 describe('quoteCancel + cancelBooking', () => {
   test('quoteCancel matches the policy percent for how far out the booking is', async () => {
     const { ctx } = buildCtx('qc1');
-    const { booking } = await makeConfirmedBooking(ctx, { localDate: '2026-12-20', localStart: '10:00' });
+    const { booking, actor } = await makeConfirmedBooking(ctx, { localDate: '2026-12-20', localStart: '10:00' });
     createdBookingIds.push(booking.id);
     // Backdate starts_at to simulate "200 hours out" (>168h tier -> 100%).
     await pool.query(`UPDATE bookings SET starts_at = now() + interval '200 hours' WHERE id = $1`, [booking.id]);
-    const quote = await quoteCancel(pool, ctx, booking.id);
+    const quote = await quoteCancel(pool, ctx, booking.id, actor);
     assert.equal(quote.percent, 100);
     assert.equal(quote.refundCents, booking.paid_cents);
   });
@@ -153,7 +153,7 @@ describe('editBooking (customer) — bug 13', () => {
     createdBookingIds.push(booking.id);
     await pool.query(`UPDATE bookings SET starts_at = now() + interval '100 hours' WHERE id = $1`, [booking.id]); // outside cutoff
 
-    const quote = await quoteEdit(pool, ctx, booking.id, { guests: { adults: 4, children: 0 } });
+    const quote = await quoteEdit(pool, ctx, booking.id, { guests: { adults: 4, children: 0 } }, actor);
     assert.ok(quote.deltaCents > 0);
     assert.equal(quote.requiresPayment, true);
 

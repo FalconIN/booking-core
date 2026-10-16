@@ -1,6 +1,6 @@
 import express from 'express';
 import helmet from 'helmet';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { loadDotEnvIfPresent } from './lib/env-file.js';
 import { loadEnv, loadVenueConfig } from './lib/config.js';
 import { createLogger } from './lib/log.js';
@@ -18,6 +18,8 @@ import { registerStripeWebhookRoute } from './api/webhooks/stripe.js';
 import { registerTwilioStatusRoute } from './api/webhooks/twilio.js';
 import { createEventBus } from './lib/events.js';
 import { wireNotifications } from './modules/notify/index.js';
+import { registerAdminRoutes } from './api/routes/admin.js';
+import { registerCustomerBookingRoutes } from './api/routes/customer.js';
 
 loadDotEnvIfPresent();
 
@@ -69,6 +71,10 @@ export async function createServer(rawEnv = process.env) {
   app.use('/webhooks/twilio-status', express.urlencoded({ extended: false }));
   app.use(express.json({ limit: '100kb' }));
 
+  // Admin SPA assets are static and carry no data; every byte of data they
+  // show comes from /api/admin/* which is staff/admin-authenticated.
+  app.use('/admin', express.static(fileURLToPath(new URL('./web/admin', import.meta.url)), { index: 'index.html' }));
+
   const routerFactory = createRouterFactory({ pool, authAdapter, rateLimitTiers });
   registerHealthRoute(routerFactory, pool);
   registerReadyRoute(routerFactory, pool, {
@@ -77,6 +83,8 @@ export async function createServer(rawEnv = process.env) {
   });
   registerStripeWebhookRoute(routerFactory, { pool, ctx: paymentsCtx, adapter: paymentAdapter });
   registerTwilioStatusRoute(routerFactory, { pool, authToken: env.TWILIO_AUTH_TOKEN_FOR_CALLBACKS ?? env.TWILIO_AUTH_TOKEN });
+  registerAdminRoutes(routerFactory, { pool, ctx: paymentsCtx, adapter: paymentAdapter });
+  registerCustomerBookingRoutes(routerFactory, { pool, ctx: paymentsCtx });
 
   app.use(routerFactory.expressRouter);
   app.use(notFoundMiddleware());
