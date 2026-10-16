@@ -1,0 +1,60 @@
+{
+  "venue": {
+    "slug": "rebound",
+    "name": "Rebound",
+    "timezone": "Pacific/Auckland",
+    "currency": "NZD",
+    "locale": "en-NZ",
+    "domains": ["TODO"],
+    "contact": { "email": "TODO", "phone": "TODO" }
+  },
+  "tax": { "gst_registered": false, "rate": 0.15, "prices_include_tax": true, "number": null },
+  "resources": [
+    { "key": "main_floor", "name": "Main floor", "kind": "space", "capacity": 50, "exclusive": false }
+  ],
+  "packages": [
+    {
+      "key": "jump_session",
+      "name": "Jump Session (PLACEHOLDER)",
+      "pricing": { "model": "per_guest", "per_guest_cents": 100 },
+      "guests": { "min": 1, "max": 50, "children_input": "stepper" },
+      "duration_min": 60,
+      "buffer_before_min": 0,
+      "buffer_after_min": 0,
+      "consumes": [{ "resource": "main_floor", "units": "per_guest" }],
+      "availability": {
+        "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+        "windows": [{ "from": "09:00", "to": "17:00" }],
+        "slot_interval_min": 60,
+        "lead_time_hours": 2,
+        "max_advance_days": 90
+      },
+      "requires_food_choice": false,
+      "addons": []
+    }
+  ],
+  "addons": [],
+  "payments": { "options": ["full"], "hold_minutes": 15, "processing_extension_minutes": 10 },
+  "policies": {
+    "customer_edit_cutoff_hours": 48,
+    "max_concurrent_holds_per_customer": 2,
+    "refund": [
+      { "hours_before": 168, "percent": 100 },
+      { "hours_before": 48, "percent": 50 },
+      { "hours_before": 0, "percent": 0 }
+    ]
+  },
+  "notifications": {
+    "sms": { "enabled": true },
+    "email": { "enabled": true },
+    "reminder_hours_before": [24],
+    "templates": "TODO"
+  },
+  "theme": "plain",
+  "todo": [
+    "EVERYTHING in this file is a structural PLACEHOLDER, not real Rebound data. BUILD.md gives no real Rebound package names, prices, hours, capacity or policies — only that it's a trampoline park migrating off another provider with existing bookings to import.",
+    "Real packages, pricing, resources/rooms, hours, add-ons and refund policy must come from Kenan directly (booking-core skill Mode B interview) before this venue is usable.",
+    "Rebound has no brand/design direction yet (BUILD.md 11.4) — uses the 'plain' theme placeholder until Kenan provides one.",
+    "CSV import mapping for the previous booking system (BUILD.md 8.8) is not started."
+  ]
+}

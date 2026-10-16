@@ -1,0 +1,202 @@
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import { validateVenueConfig, computeConfigHash, loadEnv, loadVenueConfig } from '../../core/lib/config.js';
+
+function validConfig(overrides = {}) {
+  return {
+    venue: {
+      slug: 'testvenue',
+      name: 'Test Venue',
+      timezone: 'Pacific/Auckland',
+      currency: 'NZD',
+      locale: 'en-NZ',
+      domains: ['TODO'],
+      contact: { email: 'TODO', phone: 'TODO' },
+    },
+    tax: { gst_registered: false, rate: 0.15, prices_include_tax: true, number: null },
+    resources: [{ key: 'main', name: 'Main', kind: 'space', capacity: 10, exclusive: false }],
+    packages: [
+      {
+        key: 'pkg1',
+        name: 'Package One',
+        pricing: { model: 'flat', flat_cents: 1000 },
+        guests: { min: 1, max: 10, children_input: 'stepper' },
+        duration_min: 60,
+        buffer_before_min: 0,
+        buffer_after_min: 0,
+        consumes: [{ resource: 'main', units: 'all' }],
+        availability: { days: ['mon'], windows: [{ from: '09:00', to: '17:00' }], slot_interval_min: 60, lead_time_hours: 24, max_advance_days: 90 },
+        requires_food_choice: false,
+        addons: [],
+      },
+    ],
+    addons: [],
+    payments: { options: ['full'], hold_minutes: 15, processing_extension_minutes: 10 },
+    policies: {
+      customer_edit_cutoff_hours: 48,
+      max_concurrent_holds_per_customer: 2,
+      refund: [
+        { hours_before: 168, percent: 100 },
+        { hours_before: 48, percent: 50 },
+        { hours_before: 0, percent: 0 },
+      ],
+    },
+    notifications: { sms: { enabled: true }, email: { enabled: true }, reminder_hours_before: [24], templates: 'TODO' },
+    theme: 'plain',
+    ...overrides,
+  };
+}
+
+describe('venue config schema', () => {
+  test('accepts a well-formed config', () => {
+    const result = validateVenueConfig(validConfig());
+    assert.equal(result.venue.slug, 'testvenue');
+  });
+
+  test('rejects unknown top-level keys (.strict())', () => {
+    assert.throws(() => validateVenueConfig({ ...validConfig(), unexpectedField: true }));
+  });
+
+  test('rejects a package consuming an unknown resource', () => {
+    const cfg = validConfig();
+    cfg.packages[0].consumes = [{ resource: 'does_not_exist', units: 'all' }];
+    assert.throws(() => validateVenueConfig(cfg), /unknown resource key/);
+  });
+
+  test('rejects a package referencing an unknown addon', () => {
+    const cfg = validConfig();
+    cfg.packages[0].addons = ['missing_addon'];
+    assert.throws(() => validateVenueConfig(cfg), /unknown addon key/);
+  });
+
+  test('accepts "*" as a resource wildcard', () => {
+    const cfg = validConfig();
+    cfg.packages[0].consumes = [{ resource: '*', units: 'all' }];
+    assert.doesNotThrow(() => validateVenueConfig(cfg));
+  });
+
+  test('rejects guests.min > guests.max', () => {
+    const cfg = validConfig();
+    cfg.packages[0].guests = { min: 10, max: 2, children_input: 'stepper' };
+    assert.throws(() => validateVenueConfig(cfg), /guests.min must be <= guests.max/);
+  });
+
+  test('rejects a refund policy missing the hours_before: 0 catch-all', () => {
+    const cfg = validConfig();
+    cfg.policies.refund = [{ hours_before: 48, percent: 100 }];
+    assert.throws(() => validateVenueConfig(cfg), /catch-all/);
+  });
+
+  test('rejects a refund policy not sorted descending', () => {
+    const cfg = validConfig();
+    cfg.policies.refund = [
+      { hours_before: 48, percent: 50 },
+      { hours_before: 168, percent: 100 },
+      { hours_before: 0, percent: 0 },
+    ];
+    assert.throws(() => validateVenueConfig(cfg), /sorted/);
+  });
+
+  test('rejects payments.options containing "deposit" (unbuilt in v1)', () => {
+    const cfg = validConfig();
+    cfg.payments.options = ['full', 'deposit'];
+    assert.throws(() => validateVenueConfig(cfg), /not implemented in v1/);
+  });
+
+  test('rejects duplicate resource keys', () => {
+    const cfg = validConfig();
+    cfg.resources.push({ ...cfg.resources[0] });
+    assert.throws(() => validateVenueConfig(cfg), /resources\[\].key must be unique/);
+  });
+
+  test('rejects an availability window where "from" is not before "to"', () => {
+    const cfg = validConfig();
+    cfg.packages[0].availability.windows = [{ from: '17:00', to: '09:00' }];
+    assert.throws(() => validateVenueConfig(cfg));
+  });
+
+  test('computeConfigHash is stable regardless of key order', () => {
+    const a = validConfig();
+    const b = JSON.parse(JSON.stringify(a));
+    // Re-order a top-level object's keys; hash must not change.
+    b.tax = { number: null, rate: 0.15, gst_registered: false, prices_include_tax: true };
+    const parsedA = validateVenueConfig(a);
+    const parsedB = validateVenueConfig(b);
+    assert.equal(computeConfigHash(parsedA), computeConfigHash(parsedB));
+  });
+
+  test('computeConfigHash changes when a price changes', () => {
+    const a = validateVenueConfig(validConfig());
+    const cfgB = validConfig();
+    cfgB.packages[0].pricing.flat_cents = 9999;
+    const b = validateVenueConfig(cfgB);
+    assert.notEqual(computeConfigHash(a), computeConfigHash(b));
+  });
+});
+
+describe('env config', () => {
+  function validEnv(overrides = {}) {
+    return {
+      NODE_ENV: 'development',
+      PORT: '3000',
+      VENUE_SLUG: 'wonderworld',
+      DATABASE_URL: 'postgres://user:pass@localhost:5432/db',
+      AUTH_ADAPTER: 'dev',
+      ...overrides,
+    };
+  }
+
+  test('accepts a minimal valid env', () => {
+    const env = loadEnv(validEnv());
+    assert.equal(env.PORT, 3000);
+  });
+
+  test('treats empty-string optional vars as unset', () => {
+    const env = loadEnv(validEnv({ STRIPE_SECRET_KEY: '' }));
+    assert.equal(env.STRIPE_SECRET_KEY, undefined);
+  });
+
+  test('rejects AUTH_ADAPTER=dev when NODE_ENV=production (dev-auth-refuses-production-boot)', () => {
+    assert.throws(() => loadEnv(validEnv({ NODE_ENV: 'production', AUTH_ADAPTER: 'dev' })), /AUTH_ADAPTER=dev is not allowed when NODE_ENV=production/);
+  });
+
+  test('allows AUTH_ADAPTER=firebase in production when firebase creds are present', () => {
+    const env = loadEnv(
+      validEnv({
+        NODE_ENV: 'production',
+        AUTH_ADAPTER: 'firebase',
+        FIREBASE_PROJECT_ID: 'proj',
+        FIREBASE_CLIENT_EMAIL: 'a@b.com',
+        FIREBASE_PRIVATE_KEY: 'key',
+      })
+    );
+    assert.equal(env.NODE_ENV, 'production');
+  });
+
+  test('rejects AUTH_ADAPTER=firebase missing firebase creds', () => {
+    assert.throws(() => loadEnv(validEnv({ AUTH_ADAPTER: 'firebase' })), /FIREBASE_PROJECT_ID/);
+  });
+
+  test('error message never includes a secret value, only variable names', () => {
+    try {
+      loadEnv(validEnv({ DATABASE_URL: '' }));
+      assert.fail('should have thrown');
+    } catch (err) {
+      assert.ok(err.message.includes('DATABASE_URL'));
+      assert.ok(!err.message.includes('postgres://user:pass'));
+    }
+  });
+});
+
+describe('loadVenueConfig against real venues/ directory', () => {
+  test('wonderworld validates', () => {
+    const { config, configHash } = loadVenueConfig('wonderworld');
+    assert.equal(config.venue.slug, 'wonderworld');
+    assert.match(configHash, /^[a-f0-9]{64}$/);
+  });
+
+  test('rebound validates', () => {
+    const { config } = loadVenueConfig('rebound');
+    assert.equal(config.venue.slug, 'rebound');
+  });
+});

@@ -1,0 +1,37 @@
+{
+  "name": "booking-core",
+  "version": "0.1.0",
+  "description": "Reusable single-tenant booking platform core.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "migrate": "node scripts/migrate.mjs",
+    "seed": "node scripts/seed.mjs",
+    "start": "node core/server.js",
+    "worker": "node core/worker.js",
+    "test": "node --env-file=.env --test \"tests/**/*.test.js\"",
+    "test:unit": "node --env-file=.env --test \"tests/unit/**/*.test.js\"",
+    "test:integration": "node --env-file=.env --test \"tests/integration/**/*.test.js\"",
+    "test:regression": "node --env-file=.env --test \"tests/regression/**/*.test.js\"",
+    "test:security": "node --env-file=.env --test \"tests/security/**/*.test.js\"",
+    "check": "node scripts/check.mjs"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "pg": "^8.13.1",
+    "firebase-admin": "^13.0.2",
+    "stripe": "^17.5.0",
+    "twilio": "^5.4.0",
+    "zod": "^3.24.1",
+    "helmet": "^8.0.0",
+    "luxon": "^3.5.0",
+    "nodemailer": "^6.9.16",
+    "pino": "^9.6.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.1"
+  }
+}

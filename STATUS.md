@@ -16,24 +16,27 @@ Environment: Windows dev machine, Postgres 16 native on `localhost:5432` (user `
 - [x] Gate check: all four exist and cover every section of BUILD.md — confirmed.
 - [x] Commit `phase 0: specify`.
 
-## Phase 1: Foundation — not started
+## Phase 1: Foundation — **DONE**
 
-- [ ] Repo scaffolding per BUILD.md §4 (directories: `core/{api,lib,modules/*,web,db/migrations}`, `venues/{wonderworld,rebound,_template}`, `scripts/`, `tests/{unit,integration,regression,security,e2e}`).
-- [ ] `package.json` (ESM, allowed deps only, `engines`, `npm run check`/`npm test` scripts).
-- [ ] `docker-compose.yml` (Postgres only; optional convenience, not a dependency — D1.1).
-- [ ] `.env.example` (every variable commented) + real `.env` created locally from it with placeholders (Kenan fills in secrets).
-- [ ] `.gitignore` (`.env` from the first commit, `node_modules`, etc.).
-- [ ] `core/lib/config.js` — zod schema + loader + `config_hash`.
-- [ ] `core/lib/db.js` — pg pool, two-role awareness.
-- [ ] Migration runner (~60 lines) + `0001_init.sql` (every table in BUILD.md §6).
-- [ ] `core/lib/time.js` (Luxon-backed, controllable "now").
-- [ ] `core/lib/money.js`.
-- [ ] `core/lib/errors.js`, `core/lib/log.js` (pino + redaction), `core/lib/ids.js`.
-- [ ] Router factory with full pipeline (request-id, helmet, body-size limit, rate limit, auth, validation, handler) — routes without a declared auth tier cannot register.
-- [ ] Auth adapters: Firebase + Dev, with production guard.
-- [ ] `/health`, `server.js`, `worker.js` skeletons.
-- [ ] Gate: boots against local Postgres (`booking_dev`), `/health` returns `ok`, config validation tests pass, pipeline tests pass, `dev-auth-refuses-production-boot` passes.
-- [ ] Commit `phase 1: foundation`.
+- [x] Repo scaffolding per BUILD.md §4 (directories: `core/{api,lib,modules/*,web,db/migrations}`, `venues/{wonderworld,rebound,_template}`, `scripts/`, `tests/{unit,integration,regression,security,e2e}`).
+- [x] `package.json` (ESM, allowed deps only, `engines`, `npm run check`/`npm test` scripts).
+- [x] `docker-compose.yml` (Postgres only; optional convenience, not a dependency — D1.1).
+- [x] `.env.example` (every variable commented) + real `.env` created locally (Kenan provided the local Postgres password directly in chat against the usual preference; noted, not repeated — see DECISIONS.md D1.4).
+- [x] `.gitignore` (`.env` from the first commit, `node_modules`, etc.).
+- [x] `core/lib/config.js` — zod schema (venue.json + env) + loader + `config_hash`; empty-string env vars treated as unset.
+- [x] `core/lib/db.js` — pg pool, `withTransaction`, `lockResourcesInOrder` (advisory locks), two-role awareness (app process only ever uses `DATABASE_URL`).
+- [x] Migration runner (`core/db/migrate.js`, ~55 lines) + `0001_init.sql` (every table in BUILD.md §6, plus the exclusion constraint on `booking_consumption` and the partial-unique index on `payments`). Two Postgres roles provisioned (`scripts/setup-db-roles.mjs` sets `booking_app`'s password from `APP_DB_PASSWORD`) — verified least-privilege: app role's DDL and `audit_log` DELETE both rejected.
+- [x] `core/lib/time.js` (Luxon-backed, controllable "now" via injectable clock), `core/lib/money.js` (integer cents, round-half-up documented), `core/lib/errors.js` (stable error envelope), `core/lib/log.js` (pino + redaction), `core/lib/ids.js` (booking ref alphabet, uuid ids).
+- [x] Router factory (`core/api/router.js`) composing rate-limit → auth → validation → handler per route; throws synchronously if a route omits a valid auth tier. Global stages (request-id, helmet CSP, body-size limit, request logging) wired in `server.js`.
+- [x] Auth adapters: Firebase (`firebase-admin`, revocation-checked) + Dev (base64 JSON, local/test only), picked by `AUTH_ADAPTER`; production guard enforced in `core/lib/config.js`'s env schema (not just the adapter itself).
+- [x] `/health` (SELECT 1, "ok"/"unavailable", nothing else exposed), `/ready` (IP-allowlisted, checks migration status), `server.js`, `worker.js` (poll-loop skeleton, sweeper/outbox hooks stubbed for Phase 3/5).
+- [x] `venues/wonderworld/venue.json` (only the one BUILD.md-given real fact — Whole Venue Hire flat $2,899 — everything else explicitly `todo`), `venues/rebound/venue.json` and `venues/_template/venue.json` (structural placeholders, heavily flagged — no real Rebound data exists yet).
+- [x] Gate: boots against local Postgres (`booking_dev`), `/health` returns `ok` (verified via curl), config validation tests pass, pipeline tests pass (57/57, including a real Postgres-backed rate-limit test), `dev-auth-refuses-production-boot` passes (both at the env-schema level and the adapter-factory level). `npm run check` green.
+- [x] Commit `phase 1: foundation`.
+
+**Test counts:** 57 passed, 0 failed, across `tests/unit` (config, money, time, router) and `tests/integration` (full pipeline against real Postgres) and `tests/regression` (dev-auth-refuses-production-boot). No `tests/security` or `tests/e2e` yet (nothing to test there until later phases).
+
+**Bug found and fixed during this phase (not left for Kenan to discover):** the rate-limit integration test's cleanup query matched the wrong string (`bucket LIKE 'pipelinetest:%'` when the actual stored bucket is `"<tier>:<identifier>"`, e.g. `global:pipelinetest:ratelimit`), so counts silently accumulated across every test run forever instead of resetting. Found by noticing the test failed only on the *second* run in a session; fixed the LIKE pattern and cleared the accumulated rows.
 
 ## Phase 2: Catalogue and pricing — not started
 

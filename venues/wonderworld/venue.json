@@ -1,0 +1,62 @@
+{
+  "venue": {
+    "slug": "wonderworld",
+    "name": "Wonder World Westgate",
+    "timezone": "Pacific/Auckland",
+    "currency": "NZD",
+    "locale": "en-NZ",
+    "domains": ["TODO"],
+    "contact": { "email": "TODO", "phone": "TODO" }
+  },
+  "tax": { "gst_registered": false, "rate": 0.15, "prices_include_tax": true, "number": null },
+  "resources": [
+    { "key": "main_floor", "name": "Main floor", "kind": "space", "capacity": 300, "exclusive": false }
+  ],
+  "packages": [
+    {
+      "key": "whole_venue_hire",
+      "name": "Whole Venue Hire",
+      "pricing": { "model": "flat", "flat_cents": 289900 },
+      "guests": { "min": 1, "max": 300, "children_input": "text" },
+      "duration_min": 120,
+      "buffer_before_min": 0,
+      "buffer_after_min": 0,
+      "consumes": [{ "resource": "*", "units": "all" }],
+      "availability": {
+        "days": ["sun", "mon", "tue"],
+        "windows": [{ "from": "17:00", "to": "21:00" }],
+        "slot_interval_min": 30,
+        "lead_time_hours": 24,
+        "max_advance_days": 180
+      },
+      "requires_food_choice": false,
+      "addons": []
+    }
+  ],
+  "addons": [],
+  "payments": { "options": ["full", "afterpay"], "hold_minutes": 15, "processing_extension_minutes": 10 },
+  "policies": {
+    "customer_edit_cutoff_hours": 48,
+    "max_concurrent_holds_per_customer": 2,
+    "refund": [
+      { "hours_before": 168, "percent": 100 },
+      { "hours_before": 48, "percent": 50 },
+      { "hours_before": 0, "percent": 0 }
+    ]
+  },
+  "notifications": {
+    "sms": { "enabled": true },
+    "email": { "enabled": true },
+    "reminder_hours_before": [24],
+    "templates": "TODO"
+  },
+  "theme": "clay",
+  "todo": [
+    "duration_min (120), the 17:00-21:00 window and slot_interval_min (30) for whole_venue_hire are PLACEHOLDERS, not facts — replace from reference/www or confirm with Kenan (BUILD.md D0.1).",
+    "venue.domains, venue.contact.email/phone are unknown (reference/www absent) — fill in before any real deploy.",
+    "Only Whole Venue Hire is modelled. BUILD.md names but does not give real data for: Self Catered, Neon Room, Private Hire, standard party packages, a Friday/Saturday 17:30-19:00 slot, and a 1h30 slot — do not invent these; add them from reference/www or Kenan's input.",
+    "No addons are modelled yet (pizza/nuggets variants and prices from the BUILD.md example are illustrative only, except the stated real fact that gluten-free chicken nuggets cost 500 cents in production — not yet attached to any package).",
+    "tax.gst_registered (false) is carried over from the BUILD.md example as given, not independently verified against WWW's actual GST status.",
+    "payments.options includes afterpay per BUILD.md's example; Phase 4 must verify Afterpay NZ/NZD eligibility and min/max amounts against current Stripe docs before this is relied on."
+  ]
+}

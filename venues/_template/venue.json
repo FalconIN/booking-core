@@ -1,0 +1,57 @@
+{
+  "venue": {
+    "slug": "_template",
+    "name": "Template Venue",
+    "timezone": "Pacific/Auckland",
+    "currency": "NZD",
+    "locale": "en-NZ",
+    "domains": ["TODO"],
+    "contact": { "email": "TODO", "phone": "TODO" }
+  },
+  "tax": { "gst_registered": false, "rate": 0.15, "prices_include_tax": true, "number": null },
+  "resources": [
+    { "key": "main_resource", "name": "Main resource", "kind": "space", "capacity": 1, "exclusive": true }
+  ],
+  "packages": [
+    {
+      "key": "example_package",
+      "name": "Example Package",
+      "pricing": { "model": "flat", "flat_cents": 10000 },
+      "guests": { "min": 1, "max": 10, "children_input": "stepper" },
+      "duration_min": 60,
+      "buffer_before_min": 0,
+      "buffer_after_min": 0,
+      "consumes": [{ "resource": "main_resource", "units": "all" }],
+      "availability": {
+        "days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+        "windows": [{ "from": "09:00", "to": "17:00" }],
+        "slot_interval_min": 60,
+        "lead_time_hours": 24,
+        "max_advance_days": 90
+      },
+      "requires_food_choice": false,
+      "addons": []
+    }
+  ],
+  "addons": [],
+  "payments": { "options": ["full"], "hold_minutes": 15, "processing_extension_minutes": 10 },
+  "policies": {
+    "customer_edit_cutoff_hours": 48,
+    "max_concurrent_holds_per_customer": 2,
+    "refund": [
+      { "hours_before": 168, "percent": 100 },
+      { "hours_before": 48, "percent": 50 },
+      { "hours_before": 0, "percent": 0 }
+    ]
+  },
+  "notifications": {
+    "sms": { "enabled": true },
+    "email": { "enabled": true },
+    "reminder_hours_before": [24],
+    "templates": "TODO"
+  },
+  "theme": "plain",
+  "todo": [
+    "This is scaffold source for scripts/venue-new.mjs (Phase 9), not a deployable venue. Every field here is a placeholder to be replaced during a real venue onboarding interview."
+  ]
+}
