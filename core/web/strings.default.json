@@ -1,7 +1,7 @@
 {
   "steps": ["Package", "Date and time", "Guests", "Details", "Review", "Pay", "Done"],
   "package": { "title": "Choose your package", "choose": "Choose", "included": "What's included" },
-  "date": { "title": "Pick a date and time", "none": "No times available on this day.", "prev": "Previous month", "next": "Next month" },
+  "date": { "title": "Pick a date and time", "none": "No times available on this day.", "prev": "‹ Earlier", "next": "Later ›" },
   "guests": { "title": "Who's coming?", "adults": "Adults", "children": "Children", "split": "{have} of {need} chosen", "splitBlocked": "Choose exactly {need} to continue" },
   "details": { "title": "Your details", "name": "Your name", "phone": "Mobile number", "email": "Email", "signIn": "Sign in to continue", "phoneInvalid": "That doesn't look like a valid mobile number." },
   "review": { "title": "Review your booking", "total": "Total", "payNow": "Pay now", "onArrival": "Collect on arrival", "gst": "GST included" },

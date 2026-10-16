@@ -1,11 +1,12 @@
 {
   "name": "clay",
-  "concept": "PROVISIONAL: pending Kenan's pick in DESIGN.md (A picture book, B arcade night, C soft-play map)",
-  "layout": "provisional-centred-column",
-  "signature": "provisional-none",
-  "motion": "bouncy: overshoot easing, squash on press, short durations",
-  "fonts": { "display": "Baloo 2", "body": "Nunito" },
+  "concept": "Soft-play playground: the page is a bright illustrated play map of rounded blobs",
+  "layout": "soft-play-map",
+  "signature": "ball-pit cursor and tap trail",
+  "motion": "springy bounce: overshoot easing, wobble on hover, squash on press",
+  "fonts": { "display": "Baloo 2", "body": "Quicksand" },
   "logo": null,
-  "slots": { "header": null, "hero": null, "footer": null, "step-art": null, "loading": null, "celebration": null },
-  "provisional": true
+  "slots": { "header": null, "hero": null, "footer": null, "step-art": null, "loading": "three bouncing balls", "celebration": null },
+  "provisional": false,
+  "direction": "C (picked by Kenan 2026-10-17)"
 }

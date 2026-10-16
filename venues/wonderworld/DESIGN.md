@@ -66,4 +66,4 @@ All three directions are clay, so they share the tactile feel but differ in layo
 
 ## Decision
 
-*Pending: Kenan's pick or mix goes here.*
+**Direction C "Soft-play playground" picked by Kenan on 2026-10-17.** Built as specified. Notes: package zones on the map come live from the venue config (no invented zone names); gallery tiles are labelled placeholders until real photos arrive; the FAQ only states facts from `venue.json`; the ball-pit trail is capped at 40 balls and off under reduced motion.

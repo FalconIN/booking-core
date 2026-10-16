@@ -1,0 +1,71 @@
+/* Wonder World Westgate site: "Soft-play playground" (DESIGN.md direction C).
+   Organic blob panels, no straight dividers. Animates transform/opacity only. */
+body.ww { overflow-x: hidden; }
+.ww-header { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-3) var(--space-4); position: sticky; top: 0; z-index: 15; background: color-mix(in srgb, var(--color-bg) 92%, transparent); }
+.ww-logo { font-family: var(--font-display); font-weight: 800; font-size: 1.5rem; color: var(--color-text); text-decoration: none; display: inline-flex; align-items: center; gap: var(--space-2); margin-right: auto; }
+.ww-logo-dot { width: 1.6rem; height: 1.6rem; border-radius: 58% 42% 55% 45% / 48% 58% 42% 52%; background: var(--ww-coral); box-shadow: var(--shadow-1); }
+.ww-header nav { display: flex; gap: var(--space-3); }
+.ww-header nav a { color: var(--color-text); font-weight: 700; text-decoration: none; padding: var(--space-2); border-radius: var(--radius-pill); }
+.ww-header nav a:hover { background: var(--ww-sky); }
+@media (max-width: 40rem) { .ww-header nav { display: none; } }
+.btn { text-decoration: none; }
+.btn-big { font-size: 1.25rem; padding: var(--space-3) var(--space-5); border-radius: var(--radius-pill); }
+
+/* Hero: copy + the play map */
+.hero { position: relative; display: grid; gap: var(--space-4); padding: var(--space-5) var(--space-4); max-width: 72rem; margin: 0 auto; align-items: center; overflow: hidden; }
+@media (min-width: 56rem) { .hero { grid-template-columns: 1fr 1.15fr; min-height: 34rem; } }
+.hero h1 { font-size: clamp(2.4rem, 8vw, 4.2rem); font-weight: 800; }
+.lead { font-size: 1.25rem; }
+.small { font-size: 0.9rem; }
+.trail { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.ball { position: absolute; width: 1.4rem; height: 1.4rem; border-radius: var(--radius-pill); box-shadow: inset -0.2rem -0.25rem 0.3rem color-mix(in srgb, black 18%, transparent), inset 0.15rem 0.15rem 0.25rem color-mix(in srgb, white 70%, transparent); will-change: transform; }
+.map { position: relative; min-height: 22rem; background: var(--ww-sky); border-radius: 62% 38% 55% 45% / 48% 52% 48% 52%; box-shadow: var(--shadow-1); padding: var(--space-4); display: flex; flex-wrap: wrap; gap: var(--space-3); align-content: center; justify-content: center; }
+.zone { appearance: none; border: 0; font: inherit; cursor: pointer; padding: var(--space-4); min-width: 9rem; min-height: 7rem; color: var(--color-text); box-shadow: var(--shadow-1); text-align: center; transition: transform var(--dur-med) var(--ease), box-shadow var(--dur-med) var(--ease); }
+.zone strong { display: block; font-family: var(--font-display); font-size: 1.25rem; }
+.zone:nth-child(4n+1) { background: var(--ww-lemon); border-radius: 60% 40% 55% 45% / 55% 45% 55% 45%; }
+.zone:nth-child(4n+2) { background: #bfeee6; border-radius: 45% 55% 40% 60% / 60% 40% 60% 40%; }
+.zone:nth-child(4n+3) { background: #ffd9cf; border-radius: 55% 45% 60% 40% / 45% 55% 45% 55%; }
+.zone:nth-child(4n) { background: #e1d8f7; border-radius: 40% 60% 50% 50% / 55% 45% 55% 45%; }
+.zone:hover, .zone:focus-visible { transform: scale(1.06) rotate(-2deg); box-shadow: var(--shadow-2); }
+.zone:active { transform: scale(0.96); box-shadow: var(--shadow-pressed); }
+.zone[aria-expanded="true"] { flex-basis: 100%; }
+.zone-detail { margin: var(--space-2) 0 0; font-weight: 500; }
+.map > .btn { align-self: center; flex: 0 0 auto; }
+.map::before, .map::after { content: ""; position: absolute; border-radius: 50%; pointer-events: none; box-shadow: var(--shadow-1); }
+.map::before { width: 5rem; height: 5rem; top: 12%; left: 10%; background: color-mix(in srgb, var(--ww-mint) 55%, white); }
+.map::after { width: 3.2rem; height: 3.2rem; bottom: 14%; right: 12%; background: color-mix(in srgb, var(--ww-lavender) 45%, white); }
+.map > * { position: relative; z-index: 1; }
+
+/* Sections as soft panels */
+.section { max-width: 72rem; margin: 0 auto var(--space-5); padding: var(--space-5) var(--space-4); }
+.section:nth-of-type(odd) { background: var(--color-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-1); }
+.pkg { border-radius: var(--radius-lg); }
+.pkg:nth-child(odd) { border-radius: 2.5rem 1.2rem 2.5rem 1.6rem; }
+.pkg .price { color: var(--color-primary-text); }
+.next-badge { display: inline-block; background: var(--ww-lemon); color: var(--color-on-attention); padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); font-weight: 700; }
+.gallery { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
+.tile { appearance: none; border: 0; padding: 0; cursor: pointer; aspect-ratio: 4 / 3; overflow: hidden; box-shadow: var(--shadow-1); transition: transform var(--dur-med) var(--ease); background: var(--ww-sky); }
+.tile:nth-child(3n+1) { border-radius: 58% 42% 50% 50% / 50% 50% 50% 50%; }
+.tile:nth-child(3n+2) { border-radius: 40% 60% 45% 55% / 55% 45% 55% 45%; }
+.tile:nth-child(3n) { border-radius: 50% 50% 38% 62% / 45% 55% 45% 55%; }
+.tile:hover, .tile:focus-visible { transform: scale(1.05) rotate(1.5deg); }
+.tile img { width: 100%; height: 100%; object-fit: cover; }
+.faq-item { margin-bottom: var(--space-2); }
+.faq-item button { width: 100%; text-align: left; font-weight: 700; display: flex; justify-content: space-between; gap: var(--space-3); }
+.faq-item button::after { content: "+"; font-size: 1.4rem; line-height: 1; }
+.faq-item button[aria-expanded="true"]::after { content: "–"; }
+.faq-panel { padding: var(--space-3) var(--space-4); }
+.ww-footer { text-align: center; padding: var(--space-5) var(--space-4) 6rem; color: var(--color-text-muted); }
+
+/* First-load screen: three balls bounce; capped at 1.2s, skipped on repeat visits */
+.loader { position: fixed; inset: 0; z-index: 50; display: flex; gap: var(--space-3); align-items: center; justify-content: center; background: var(--color-bg); transition: opacity var(--dur-med) var(--ease); }
+.loader.is-done { opacity: 0; pointer-events: none; }
+.loader-ball { width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--ww-coral); animation: bounce var(--dur-slow) var(--ease) infinite alternate; }
+.loader-ball:nth-child(2) { background: var(--ww-mint); animation-delay: 0.1s; }
+.loader-ball:nth-child(3) { background: var(--ww-lemon); animation-delay: 0.2s; }
+@keyframes bounce { to { transform: translateY(-1.6rem); } }
+
+/* Sticky CTA gently bobs while idle */
+.sticky-cta { text-align: center; justify-content: center; animation: bob 2.4s var(--ease) infinite; }
+@keyframes bob { 50% { transform: translateY(-0.25rem); } }
+.sticky-cta:not(.is-visible) { animation: none; }

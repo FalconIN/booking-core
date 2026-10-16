@@ -125,22 +125,17 @@ Environment: Windows dev machine, Postgres 16 native on `localhost:5432` (user `
 **Known gap (D7.2):** the admin UI signs in with a pasted bearer token (dev adapter). Real Firebase sign-in for staff/admin ships with the shared Firebase client work in Phase 8; the API side (revocation-checked Firebase verification) is already done.
 **Not done:** no `scripts/seed.mjs` yet (reports are tested against data the tests create); belongs with Phase 9 tooling. The admin UI has not been exercised in a real browser this phase — only served and syntax-checked; browser screenshots come with Phase 8's verification pass.
 
-## Phase 8: Customer UI, interaction and sites — **PART 1 DONE, STOPPED FOR DESIGN PICK**
+## Phase 8: Customer UI, interaction and sites — **DONE**
 
-Done (committed as `phase 8 (part 1): shared flow, themes, checks`):
-- [x] Public API: `/api/public/{config,client-config,packages,quote,availability,availability-summary}`; customer `POST /api/bookings/:id/pay`, `GET /api/bookings/:id/ics`; dev-only `POST /api/dev/simulate-payment` (fake adapter, never in production).
-- [x] **Bug 7 fixed, found while building:** hold creation returned `expires_at` with the venue's +13:00 offset while resume returned UTC `Z`, so two screens could show different strings for one instant. All hold responses now use canonical UTC; `GET /api/bookings/:id` and `/pay` return the same `expires_at` + `server_now`.
-- [x] **Bug fixed, found while building:** the customer cancel route decided a refund but never issued it (only the admin route did). It now calls `payments.createRefund`.
-- [x] `core/web/countdown.js` (skew-corrected, announces at 5 min / 1 min / expiry, calm until last 2 min), `core/web/ui/{dom,toast,skeleton,reveal,ticker,accordion,lightbox}.js`, token-only `core/web/base.css`.
-- [x] Booking flow at `/app` (package, calendar/slots, guests/add-ons with split meter, details/sign-in, review, pay, confirmation with .ics, my bookings with refund preview).
-- [x] Themes `clay` (wonderworld) and `plain` (rebound, _template): `tokens.css`, `theme.json`, `strings.json`; core default strings in `core/web/strings.default.json`.
-- [x] `scripts/theme-contrast.mjs`, sameness check, base.css lint (all in `npm run check`).
-- [x] Tests: `timer-single-source` (API contract + countdown unit), theme/contrast/sameness/base.css, headless Chrome flow smoke test (`tests/e2e/flow-smoke.test.js`) walking the whole flow against fakes.
-- [x] `venues/wonderworld/DESIGN.md`: three directions written.
+- [x] Shared flow, countdown, UI helpers, `clay`/`plain` themes, contrast + sameness + base.css checks, public/customer API additions (see commit `phase 8 (part 1)`). Bug 7 fixed (one canonical UTC `expires_at`); customer cancel now issues its refund.
+- [x] **Unique UI per venue (Kenan's rule, D8.5):** `theme.json` must declare concept, layout, signature and motion, unique across venues, enforced in `npm run check`; flow skinnable via `venues/<slug>/theme/overrides.css` and `body[data-layout]` / `#flow[data-step]` hooks.
+- [x] **Wonder World, direction C "Soft-play playground" (picked by Kenan 2026-10-17):** self-hosted Baloo 2 + Quicksand, clay tokens with the C palette, blob-panel site (`venues/wonderworld/site/`) with a live play map built from the venue's real packages, ball-pit tap trail (capped at 40, off under reduced motion), gallery lightbox, FAQ accordion, sticky mobile CTA, first-load bouncing-balls screen (skipped on repeat visits, capped 1.2s), flow skin in `overrides.css`. Rebound has a minimal placeholder site.
+- [x] Section 11.5: screenshots of the site and all 7 flow steps at 390/768/1440 in `docs/screenshots/wonderworld/`, reviewed by eye (fixed a stray "null", a stretched button, calendar overflow and a tiling background found that way). Interaction tests: hover/press, lightbox by keyboard with focus return, accordion ARIA, skeleton then resolve, sticky CTA, reduced-motion, price ticker equals the server quote.
+- [x] Performance (`docs/perf-wonderworld.json`, home page, 390px, **unthrottled local run with system Chrome, not a Lighthouse score**): LCP 396 ms, CLS 0, JS 4 KB gzip (budget: LCP < 2.5 s, CLS < 0.1, JS < 150 KB). Needs a throttled-4G Lighthouse run on the deployed site before launch.
+- [x] Gate: bug 7 tests, contrast and sameness checks, headless smoke test of the whole flow against fakes, screenshot and interaction tests, budget recorded. `npm run check` green: **276/276 tests**.
+- [x] Commit `phase 8: customer ui and sites`.
 
-**STOPPED: waiting for Kenan to pick a Wonder World direction** (recommendation: C, soft-play map). Remaining for Phase 8 after the pick: the Wonder World site from the chosen direction, final palette/fonts into `tokens.css` (self-hosted fonts), real photos and copy, section 11.5 screenshots at 390/768/1440 with interaction tests, Lighthouse/performance numbers recorded here, a minimal placeholder site for Rebound, then the gate and commit `phase 8: customer ui and sites`.
-
-**Known gaps:** Firebase sign-in in the flow (Google popup) and the Stripe Payment Element path are written but unexercised (no keys); only the dev-auth + fake-payments path is tested. The admin UI still uses pasted tokens (D7.2). No brand assets exist for Wonder World.
+**Placeholders still to replace before launch:** real Wonder World photos (gallery tiles are labelled placeholders), logo and mascot, venue contact details (shown as "coming soon"), further packages. Site copy contains only facts taken from `venue.json`. Firebase sign-in and the Stripe Payment Element paths are written but untested without credentials; admin UI still uses pasted tokens (D7.2).
 
 ## Phase 9: Ops, import, tooling — not started
 

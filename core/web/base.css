@@ -40,7 +40,9 @@ input[aria-invalid="true"] { border-color: var(--color-danger); }
 .steps li[aria-current="step"] > span { width: 50%; }
 .slot-grid { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); }
 .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--space-1); }
-.cal button { min-height: 2.75rem; border-radius: var(--radius-md); border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font: inherit; cursor: pointer; transition: background-color var(--dur-med) var(--ease), opacity var(--dur-med) var(--ease); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-3); }
+.cal { min-width: 0; }
+.cal button { min-width: 0; padding: 0; min-height: 2.75rem; border-radius: var(--radius-md); border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font: inherit; cursor: pointer; transition: background-color var(--dur-med) var(--ease), opacity var(--dur-med) var(--ease); }
 .cal button[disabled] { opacity: 0.35; cursor: not-allowed; }
 .cal button[aria-pressed="true"], .slot-grid button[aria-pressed="true"] { background: var(--color-primary); color: var(--color-on-primary); }
 .cal .loading { opacity: 0.4; }

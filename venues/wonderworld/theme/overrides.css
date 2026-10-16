@@ -1,1 +1,15 @@
-/* Venue-specific structural and visual overrides for the booking flow. Restyle layout freely here via body[data-layout]; tokens alone are not enough for a unique look. */
+/* Wonder World booking flow: "Soft-play playground". Structural, not just
+   colour: blob-shaped panels, a bubbly step bar, pill controls. */
+body[data-layout="soft-play-map"] { background: radial-gradient(circle at 12% 8%, var(--ww-sky) 0 9rem, transparent 9.1rem) no-repeat, var(--color-bg); overflow-x: hidden; }
+body[data-layout="soft-play-map"] .site-header { text-align: center; font-family: var(--font-display); font-size: 1.4rem; }
+body[data-layout="soft-play-map"] .card { border-radius: var(--radius-lg); }
+body[data-layout="soft-play-map"] .card:nth-of-type(odd) { border-radius: 2.6rem 1.3rem 2.6rem 1.7rem; }
+body[data-layout="soft-play-map"] .steps li { height: 0.9rem; }
+body[data-layout="soft-play-map"] .steps li > span { background: var(--ww-coral); }
+body[data-layout="soft-play-map"] .steps li[aria-current="step"] > span { animation: ww-wobble var(--dur-slow) var(--ease) infinite alternate; }
+body[data-layout="soft-play-map"] .btn { border-radius: var(--radius-pill); }
+body[data-layout="soft-play-map"] .slot-grid .btn[aria-pressed="true"],
+body[data-layout="soft-play-map"] .cal button[aria-pressed="true"] { transform: scale(1.08); }
+body[data-layout="soft-play-map"] .cal button { border-radius: 50%; aspect-ratio: 1; }
+body[data-layout="soft-play-map"] #flow[data-step="6"] .card { text-align: center; background: var(--ww-lemon); color: var(--color-on-attention); }
+@keyframes ww-wobble { from { transform: translateX(-4%); } to { transform: translateX(4%); } }

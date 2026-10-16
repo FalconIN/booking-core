@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en-NZ">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wonder World Westgate</title>
+  <meta name="description" content="Book a party or venue hire at Wonder World Westgate.">
+  <link rel="preload" href="/theme/assets/fonts/baloo2-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/theme/tokens.css">
+  <link rel="stylesheet" href="/core-web/base.css">
+  <link rel="stylesheet" href="/theme/overrides.css">
+  <link rel="stylesheet" href="/site.css">
+</head>
+<body class="ww">
+  <div id="loader" class="loader" aria-hidden="true"><span class="loader-ball"></span><span class="loader-ball"></span><span class="loader-ball"></span></div>
+  <a class="visually-hidden" href="#packages">Skip to packages</a>
+
+  <header class="ww-header">
+    <a class="ww-logo" href="/" aria-label="Wonder World Westgate, home"><span class="ww-logo-dot" aria-hidden="true"></span>Wonder World</a>
+    <nav aria-label="Main">
+      <a href="#packages">Packages</a><a href="#gallery">Photos</a><a href="#faq">Questions</a><a href="#contact">Find us</a>
+    </nav>
+    <a class="btn btn-primary" href="/app/">Book now</a>
+  </header>
+
+  <main>
+    <section class="hero" id="hero" aria-labelledby="hero-title">
+      <div class="trail" id="trail" aria-hidden="true"></div>
+      <div class="hero-copy">
+        <h1 id="hero-title">Pick a day.<br>Pick a package.<br>Done.</h1>
+        <p class="lead">Parties and venue hire at Wonder World Westgate, booked in about two minutes.</p>
+        <p><a class="btn btn-primary btn-big" href="/app/">Start booking</a></p>
+        <p class="muted small">Tap anywhere on the map to drop some balls.</p>
+      </div>
+      <div class="map" id="map" role="group" aria-label="Play map: choose a package"></div>
+    </section>
+
+    <section id="packages" class="section" aria-labelledby="pk-title" data-reveal>
+      <h2 id="pk-title">Our packages</h2>
+      <div class="grid" id="package-list" aria-live="polite"></div>
+    </section>
+
+    <section id="gallery" class="section" aria-labelledby="g-title" data-reveal>
+      <h2 id="g-title">Take a look inside</h2>
+      <p class="muted">Placeholder tiles until Wonder World's own photos are supplied.</p>
+      <div class="gallery" id="gallery-grid"></div>
+    </section>
+
+    <section id="faq" class="section" aria-labelledby="f-title" data-reveal>
+      <h2 id="f-title">Good to know</h2>
+      <div id="faq-list" class="faq"></div>
+    </section>
+
+    <section id="contact" class="section" aria-labelledby="c-title" data-reveal>
+      <h2 id="c-title">Find us</h2>
+      <div class="card" id="contact-card"></div>
+    </section>
+  </main>
+
+  <footer class="ww-footer"><span id="foot-name"></span> · <a href="/app/#/mine">My bookings</a></footer>
+  <a class="btn btn-primary sticky-cta" id="sticky" href="/app/">Book now</a>
+  <script type="module" src="/site.js"></script>
+</body>
+</html>
