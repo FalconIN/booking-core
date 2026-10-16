@@ -1,7 +1,6 @@
 // Background job runner. Safe to run more than one instance: every claim is
 // a row lock (FOR UPDATE SKIP LOCKED), never in-memory state (hard rule 5).
 //
-// Phase 1 skeleton: boots against config/DB and runs an empty poll loop.
 // Phase 3 adds sweepExpiredHolds(); Phase 5 adds notify.sendDue().
 
 import { pathToFileURL } from 'node:url';
@@ -9,6 +8,8 @@ import { loadDotEnvIfPresent } from './lib/env-file.js';
 import { loadEnv, loadVenueConfig } from './lib/config.js';
 import { createLogger } from './lib/log.js';
 import { createPool, healthCheck } from './lib/db.js';
+import { createTimeService } from './lib/time.js';
+import { sweepExpiredHolds } from './modules/booking/holds.js';
 
 loadDotEnvIfPresent();
 
@@ -19,6 +20,7 @@ export async function createWorker(rawEnv = process.env) {
   const { config: venueConfig } = loadVenueConfig(env.VENUE_SLUG);
   const logger = createLogger({ level: env.LOG_LEVEL, name: 'booking-core-worker' });
   const pool = createPool({ connectionString: env.DATABASE_URL });
+  const time = createTimeService(venueConfig.venue.timezone);
 
   let stopped = false;
   let timer = null;
@@ -26,7 +28,8 @@ export async function createWorker(rawEnv = process.env) {
   async function tick() {
     if (stopped) return;
     try {
-      // Phase 3: await sweepExpiredHolds(pool, time);
+      const expiredIds = await sweepExpiredHolds(pool, time);
+      if (expiredIds.length > 0) logger.info({ count: expiredIds.length }, 'swept expired holds');
       // Phase 5: await notify.sendDue(pool);
     } catch (err) {
       logger.error({ err }, 'worker tick failed');

@@ -50,12 +50,20 @@ Environment: Windows dev machine, Postgres 16 native on `localhost:5432` (user `
 
 **Decisions made this phase (see DECISIONS.md D3.8-D3.10):** GST on arrival-collected lines isn't computed in the online quote (venue handles that receipt in person); `split_across_variants` selections carry an explicit `selectionQuantity` target rather than deriving one from guest count; `getPublicConfig()`'s exact exclusion list.
 
-## Phase 3: Booking engine — not started
+## Phase 3: Booking engine — **DONE**
 
-- [ ] `createBooking()` single entry point, capacity + advisory locks, holds, lazy expiry, sweeper, state machine (`transition()`), idempotency, rate-limit-with-resume, admin-create path.
-- [ ] Regression tests: bugs 1, 2, 3, 6, 14, 15, 16, 20.
-- [ ] 50-parallel-request concurrency test, run in a loop with zero flakes.
-- [ ] Commit `phase 3: booking engine`.
+- [x] `core/modules/booking/state-machine.js` — `transition(state, event)`, table-driven, throws `ILLEGAL_TRANSITION` on anything not in the table.
+- [x] `core/modules/booking/capacity.js` — `resolveConsumption()` (expands `*`/`all`/`per_guest`/fixed `consumes` entries, pure) and `assertCapacityAvailable()` (blocks table + overlap sum query, exclusive-beats-everything rule).
+- [x] `core/modules/booking/holds.js` — `lazilyExpireHolds()` (inline in the write path), `sweepExpiredHolds()` (worker-callable, now wired into `worker.js`'s poll loop), `abandonHold()`.
+- [x] `core/modules/customers/index.js` — `findOrCreateCustomerByAuthUid()` (web), `createWalkInCustomer()` (admin/import), minimal profile resolution so `createBooking` has a `customer_id` to insert against. Privacy tools (export/anonymise) deferred to the admin phase — see DECISIONS.md D3.11.
+- [x] `core/modules/booking/index.js` — `createBooking(pool, ctx, input, actor)` (the single entry point: web/admin/import all call it, re-prices server-side, advisory-locks + lazily expires + checks capacity + inserts booking/consumption/items inside one transaction, retries on ref collision) and `requestHold(...)` (the web-only wrapper: Idempotency-Key handling, hold resume, per-customer/IP/phone rate limit with resume, max-concurrent-holds).
+- [x] `core/modules/booking/CLAUDE.md` written.
+- [x] Schema fix found and migrated: `bookings.created_by` / `blocks.created_by` / `refunds.created_by` / `audit_log.actor_id` were typed `uuid` in 0001, but a staff/admin actor's id is a Firebase uid (an arbitrary string, not a uuid) — surfaced the moment the admin-create path actually wrote one. Fixed via `core/db/migrations/0002_actor_ids_as_text.sql`, applied to both `booking_dev` and `booking_test`.
+- [x] Gate: bugs 1, 2, 3, 6, 14, 15, 16, 20 regression tests pass (`tests/regression/*.test.js`), plus `illegal-state-transitions-rejected` and `all-inserts-go-through-createBooking` (grep-based). The 50-parallel-request concurrency test (`no-double-booking-under-concurrency`) was run 50 times in a loop: 50/50 passes, zero flakes.
+- [x] `npm run check` green: **133/133 tests** (unit + integration + regression), syntax check, venue config validation.
+- [x] Commit `phase 3: booking engine`.
+
+**Bug found and fixed during this phase (not left for Kenan to discover):** two test files used hardcoded literal `Idempotency-Key` values across runs (e.g. `'first-slot'`, `'key-1'`). Since `idempotency_keys` rows are never cleaned up between test runs (by design — they're real production data in the real app), a second run of the suite silently replayed a *previous* run's cached response instead of re-exercising the rate-limit/resume logic, masking a real assertion. Fixed by suffixing every test Idempotency-Key with the test's own randomly-generated actor id, so every run is independent. Also fixed: the same test's rate-limit window was initially 60 real seconds, which could straddle a wall-clock window boundary on a slow run and reset the counter mid-test (a genuine flake risk, not a product bug, since rate-limit windows are keyed off real `Date.now()`, not the injectable test clock) — widened to a 1-hour window for test determinism.
 
 ## Phase 4: Payments — not started
 
