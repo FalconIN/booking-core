@@ -57,8 +57,25 @@ section('config validation of every venue', () => {
   }
 });
 
+section('npm audit --omit=dev (fails on high or critical)', () => {
+  const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  try {
+    execFileSync(npm, ['audit', '--omit=dev', '--audit-level=high'], { stdio: 'pipe', shell: process.platform === 'win32' });
+    console.log('  no high or critical advisories in production dependencies');
+  } catch (err) {
+    const out = `${err.stdout ?? ''}${err.stderr ?? ''}`;
+    // An unreachable registry is not a vulnerability; report it, do not fail the build offline.
+    if (/ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|audit endpoint returned an error/i.test(out)) console.warn('  WARNING: npm audit could not reach the registry; run it before releasing');
+    else throw new Error(`npm audit found high/critical advisories:
+${out}`);
+  }
+});
+
 section('test suite (npm test)', () => {
-  execFileSync(process.execPath, ['--env-file=.env', '--test', 'tests/**/*.test.js'], { stdio: 'inherit' });
+  // Browser tests run serially after the parallel suites: under full CPU contention
+  // Chrome's timings are not reliable, and a flaky gate is worse than a slower one.
+  execFileSync(process.execPath, ['--env-file=.env', '--test', 'tests/unit/**/*.test.js', 'tests/integration/**/*.test.js', 'tests/regression/**/*.test.js', 'tests/security/**/*.test.js'], { stdio: 'inherit' });
+  execFileSync(process.execPath, ['--env-file=.env', '--test', '--test-concurrency=1', 'tests/e2e/**/*.test.js'], { stdio: 'inherit' });
 });
 
 if (failed) {

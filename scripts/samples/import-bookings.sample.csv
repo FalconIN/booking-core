@@ -1,0 +1,5 @@
+Booking ID,Package,Date,Start,Adults,Kids,Customer,Email,Mobile,Paid,Status,Comments
+OLD-1001,Whole Venue,19/10/2026,5:00 PM,40,20,Demo Customer One,one@example.invalid,021 555 0101,2899.00,Confirmed,Fake data
+OLD-1002,Whole Venue,26/10/2026,17:00,30,10,Demo Customer Two,two@example.invalid,021 555 0102,0,Confirmed,Unpaid example
+OLD-1003,Whole Venue,12/10/2026,17:00,25,5,Demo Customer Three,three@example.invalid,021 555 0103,2899.00,Completed,Past booking
+OLD-1004,Whole Venue,02/11/2026,17:00,20,0,Demo Customer Four,four@example.invalid,,0,Cancelled,Will be skipped

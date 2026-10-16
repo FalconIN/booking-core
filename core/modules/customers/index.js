@@ -30,7 +30,7 @@ export async function findOrCreateCustomerByAuthUid(pool, { authUid, email = nul
 // Picking an existing customer by search is an admin-UI concern (8.6),
 // out of scope here — the admin route passes `customerId` instead when the
 // customer already has a profile.
-// E.164 normalisation, NZ default (+64) � BUILD.md 8.4. Rejects anything that
+// E.164 normalisation, NZ default (+64) — BUILD.md 8.4. Rejects anything that
 // can't be a valid number at the boundary.
 export function normalisePhone(raw) {
   const compact = String(raw).replace(/[\s().-]/g, '');
@@ -49,6 +49,11 @@ export async function createWalkInCustomer(pool, { email = null, phone = null, n
     [newId(), email, phone, name]
   );
   return rows[0];
+}
+
+export async function findCustomerByEmail(pool, email) {
+  const { rows } = await pool.query('SELECT * FROM customers WHERE lower(email) = lower($1) AND anonymised_at IS NULL ORDER BY created_at LIMIT 1', [email]);
+  return rows[0] ?? null;
 }
 
 export async function getCustomerById(pool, id) {

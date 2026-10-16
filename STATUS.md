@@ -137,11 +137,20 @@ Environment: Windows dev machine, Postgres 16 native on `localhost:5432` (user `
 
 **Placeholders still to replace before launch:** real Wonder World photos (gallery tiles are labelled placeholders), logo and mascot, venue contact details (shown as "coming soon"), further packages. Site copy contains only facts taken from `venue.json`. Firebase sign-in and the Stripe Payment Element paths are written but untested without credentials; admin UI still uses pasted tokens (D7.2).
 
-## Phase 9: Ops, import, tooling — not started
+## Phase 9: Ops, import, tooling — **DONE**
 
-- [ ] Backup/restore scripts, deploy/rollback scripts (written, syntax-checked, never executed), bundle script, venue scaffold script, CSV import, `RUNBOOK.md`, `ONBOARDING.md`.
-- [ ] Regression tests: bugs 17, 18; `bundle-contains-no-other-venue`; import dry-run test.
-- [ ] Commit `phase 9: ops import tooling`.
+- [x] `scripts/backup.sh` (pg_dump streamed into gpg or age, rclone upload, 7/4/6 retention via tested `scripts/lib/retention.mjs`, status-URL pings) and `scripts/restore-test.sh` (decrypt, restore into a throwaway DB, row counts, latest booking, FK orphan check, drop). **Both were run for real** against `booking_test` in `tests/integration/ops-scripts.test.js`; the dump on disk is verified encrypted.
+- [x] `scripts/deploy.sh` / `scripts/rollback.sh` / `ecosystem.config.cjs`: tag-based releases, symlink switch, PM2 reload, health check, automatic rollback, `--dry-run`. **Written, syntax-checked and dry-run tested only; never executed against a host.**
+- [x] `scripts/bundle.mjs`: core + only the named venue; no tests, docs, build briefs or other venues. `bundle-contains-no-other-venue` found a real leak (`.env.example` named a venue) which is fixed.
+- [x] `scripts/new-venue.mjs` (neutral scaffold with unique TODO identity), `scripts/seed.mjs` (fake data, refuses production), `scripts/import-bookings.mjs` + `core/modules/import` (dry-run default, row-numbered errors, idempotent via migration `0004_booking_external_ref.sql`, goes through `createBooking`, imported payments are `manual`/`imported` rows with no notifications) with a sample CSV and mapping in `scripts/samples/`.
+- [x] `RUNBOOK.md`, `ONBOARDING.md`, root `CLAUDE.md`, `core/modules/{import,ops}/CLAUDE.md`.
+- [x] Required tests: bug 17 `no-hardcoded-hosts` (plus the real restore drill), bug 18 `deploy-dry-run-prints-all-steps`, `bundle-contains-no-other-venue`, `no-venue-names-in-core` (both grep tests mutation-checked: they fail when a violation is planted), import dry-run/apply/idempotence/conflict tests, scaffold and seed tests. All scripts pass `bash -n` / `node --check`.
+- [x] `npm run check` now also runs `npm audit --omit=dev --audit-level=high`. **Upgraded nodemailer 6 to 10** (high-severity advisories). One moderate advisory remains (`uuid` via firebase-admin); the only offered fix downgrades firebase-admin, so it is left and recorded (D9.3).
+- [x] Commit `phase 9: ops import tooling`.
+
+**Bugs found and fixed this phase:** `restore-test.sh` passed psql options after the connection URL, which this psql ignores (found by the real drill); bundle path handling on Windows tar; **Windows-1252 bytes left in `core/modules/customers/index.js`** by an earlier scripted edit (repaired to UTF-8; CLAUDE.md now says to pass `encoding='utf-8'`).
+
+**Gaps:** no `scripts/reconcile-payments.mjs` (BUILD.md 8.3 mentions it; not in Phase 9's list, so left for Phase 10 to decide); `seed.mjs` runs only against a database you point it at and has no `--clean`; dry-run import cannot see two rows in one file that clash with each other.
 
 ## Phase 10: Hardening and handover — not started
 

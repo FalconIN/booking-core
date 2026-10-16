@@ -1,0 +1,20 @@
+{
+  "columns": {
+    "externalRef": "Booking ID",
+    "packageKey": "Package",
+    "localDate": "Date",
+    "localStart": "Start",
+    "adults": "Adults",
+    "children": "Kids",
+    "name": "Customer",
+    "email": "Email",
+    "phone": "Mobile",
+    "notes": "Comments",
+    "paid": "Paid",
+    "status": "Status"
+  },
+  "packageMap": { "Whole Venue": "whole_venue_hire" },
+  "statusMap": { "Confirmed": "confirmed", "Completed": "completed", "Cancelled": "skip" },
+  "dateFormat": "DD/MM/YYYY",
+  "moneyUnit": "dollars"
+}

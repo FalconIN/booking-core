@@ -259,6 +259,21 @@ export async function recordManualPayment(pool, ctx, { bookingId, amountCents, m
   return result;
 }
 
+// Import only (BUILD.md 8.8): a historical payment recorded as a manual row
+// flagged method = 'imported'. No Stripe call, no event emitted, so no
+// notification can ever be sent for it.
+export async function recordImportedPayment(pool, { bookingId, amountCents }) {
+  if (!Number.isInteger(amountCents) || amountCents <= 0) throw badRequest('imported payment amount must be a positive integer number of cents');
+  return withTransaction(pool, async (client) => {
+    await client.query(
+      `INSERT INTO payments (id, booking_id, kind, provider, provider_ref, amount_cents, status, method, idempotency_key)
+         VALUES ($1, $2, 'manual', 'manual', NULL, $3, 'succeeded', 'imported', NULL)`,
+      [newId(), bookingId, amountCents]
+    );
+    return applyManualPayment(client, bookingId, amountCents);
+  });
+}
+
 // --- Webhooks (BUILD.md 8.3) -------------------------------------------------
 // Insert into stripe_events first; ON CONFLICT DO NOTHING means a replayed
 // event_id is a guaranteed no-op from here on, regardless of what the

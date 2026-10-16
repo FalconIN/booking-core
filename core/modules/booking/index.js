@@ -66,7 +66,10 @@ export async function createBooking(pool, ctx, input, actor) {
   // regardless of what widget the client used to collect them.
   const priced = price(config, { packageKey: input.packageKey, guests: input.guests, addons: input.addons });
 
-  const offerable = isSlotOfferable({ config, packageKey: input.packageKey, localDate: input.localDate, localStart: input.localStart, time });
+  // Import (BUILD.md 8.8) brings historical bookings from a previous system:
+  // they may be in the past or off this venue's current slot grid, so only
+  // capacity (below) and guest validity (price() above) apply to them.
+  const offerable = input.source === 'import' || isSlotOfferable({ config, packageKey: input.packageKey, localDate: input.localDate, localStart: input.localStart, time });
   if (!offerable) {
     throw conflict('SLOT_UNAVAILABLE', `"${input.packageKey}" is not offered at ${input.localDate} ${input.localStart}`);
   }
@@ -98,20 +101,20 @@ export async function createBooking(pool, ctx, input, actor) {
              starts_at, ends_at, local_date, local_start, duration_min,
              guests_total, guests_children, notes, dietary_notes, source,
              hold_expires_at, total_cents, paid_cents, refunded_cents, currency,
-             pricing_snapshot, config_hash, created_by
+             pricing_snapshot, config_hash, created_by, external_ref
            ) VALUES (
              $1, $2, $3, $4, 'held', 'unpaid',
              $5, $6, $7, $8, $9,
              $10, $11, $12, $13, $14,
              $15, $16, 0, 0, $17,
-             $18, $19, $20
+             $18, $19, $20, $21
            )`,
           [
             bookingId, ref, customer.id, pkg.key,
             startsAtUtc.toISO(), endsAtUtc.toISO(), input.localDate, input.localStart, pkg.duration_min,
             priced.guests.total, priced.guests.children, input.notes ?? null, input.dietaryNotes ?? null, input.source,
             holdExpiresAt ? holdExpiresAt.toISO() : null, priced.total_cents, config.venue.currency,
-            JSON.stringify(priced), configHash, createdBy,
+            JSON.stringify(priced), configHash, createdBy, input.externalRef ?? null,
           ]
         );
         break;
@@ -753,4 +756,21 @@ export async function listAvailability(pool, ctx, { packageKey, localDate, guest
     }
   }
   return out;
+}
+
+// Import only: moves a freshly created import booking out of 'held' to its
+// historical state without touching payments or sending anything.
+export async function finalizeImportedBooking(pool, bookingId, { completed = false } = {}) {
+  return withTransaction(pool, async (client) => {
+    const { rows } = await client.query('SELECT * FROM bookings WHERE id = $1 FOR UPDATE', [bookingId]);
+    if (!rows[0]) throw notFound('booking not found');
+    let state = rows[0].state;
+    if (state === 'held') state = transition(state, 'CONFIRM');
+    if (completed && state === 'confirmed') state = transition(state, 'COMPLETE');
+    const { rows: updated } = await client.query(
+      `UPDATE bookings SET state = $1, hold_expires_at = NULL, confirmed_at = COALESCE(confirmed_at, now()), updated_at = now(), version = version + 1 WHERE id = $2 RETURNING *`,
+      [state, bookingId]
+    );
+    return updated[0];
+  });
 }
