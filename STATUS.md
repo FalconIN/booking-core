@@ -38,13 +38,17 @@ Environment: Windows dev machine, Postgres 16 native on `localhost:5432` (user `
 
 **Bug found and fixed during this phase (not left for Kenan to discover):** the rate-limit integration test's cleanup query matched the wrong string (`bucket LIKE 'pipelinetest:%'` when the actual stored bucket is `"<tier>:<identifier>"`, e.g. `global:pipelinetest:ratelimit`), so counts silently accumulated across every test run forever instead of resetting. Found by noticing the test failed only on the *second* run in a session; fixed the LIKE pattern and cleared the accumulated rows.
 
-## Phase 2: Catalogue and pricing — not started
+## Phase 2: Catalogue and pricing — **DONE**
 
-- [ ] Config capabilities per §7 fully supported in schema.
-- [ ] `price()` pure function + table-driven tests (flat, per_guest, per_child_plus_adult, minimums, variant deltas, split selections, arrival exclusion, GST in/exclusive, rounding).
-- [ ] `isSlotOfferable()` pure function + tests.
-- [ ] Gate: full pricing/availability test matrix green; groundwork for `pricing-snapshot-immune-to-config-change`.
-- [ ] Commit `phase 2: catalogue and pricing`.
+- [x] Config capabilities per §7 fully supported in schema (done in Phase 1; re-verified against this phase's pricing/availability logic, no schema changes needed).
+- [x] `price()` pure function (`core/modules/catalogue/price.js`) + table-driven tests: flat, per_guest, per_child_plus_adult, minimums, variant deltas, split selections (sum-must-match-exactly), extra-food-charged-at-checkout, arrival-lines-not-charged-online, GST inclusive/exclusive, GST computed once over the checkout subtotal (not per line).
+- [x] `isSlotOfferable()` + `listSlotsForWeekday()` pure functions (`core/modules/catalogue/availability.js`) + tests: day/window matching, slot_interval alignment, non-hour durations (90 min) fitting the window, explicit_slots, per-day overrides (Friday/Saturday shape), lead_time_hours, max_advance_days.
+- [x] `getPublicConfig()`/`getPackage()`/`getAddon()` (`core/modules/catalogue/index.js`) — strips resources/consumes, notification template bodies and the `todo` list from what's served to the customer app.
+- [x] Gate: full pricing/availability test matrix green (32 new tests), `pricing-snapshot-immune-to-config-change` groundwork (price() purity test + config_hash-changes-when-price-changes test). Smoke-tested against the real `wonderworld` config (`whole_venue_hire`: $2,899 flat regardless of guest count, correctly offerable only Sun/Mon/Tue 17:00-21:00).
+- [x] `npm run check` green: 91/91 tests.
+- [x] Commit `phase 2: catalogue and pricing`.
+
+**Decisions made this phase (see DECISIONS.md D3.8-D3.10):** GST on arrival-collected lines isn't computed in the online quote (venue handles that receipt in person); `split_across_variants` selections carry an explicit `selectionQuantity` target rather than deriving one from guest count; `getPublicConfig()`'s exact exclusion list.
 
 ## Phase 3: Booking engine — not started
 
