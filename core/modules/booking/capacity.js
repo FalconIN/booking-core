@@ -46,7 +46,15 @@ export function bufferedRange(startsAtUtc, endsAtUtc, bufferBeforeMin, bufferAft
   };
 }
 
+// Throws SLOT_UNAVAILABLE when the slot cannot be had. On success it also
+// RETURNS how much room is left — the smallest headroom across the resources
+// this booking needs, or null when the booking takes a resource exclusively
+// and "how many more" is not a meaningful question. The number is already
+// computed here to make the decision, so handing it back lets a slot picker
+// say "3 left" without running every one of these queries a second time.
+// Callers that only care whether it throws can keep ignoring the return.
 export async function assertCapacityAvailable(client, { requirements, range, excludeBookingId = null }) {
+  let remaining = null;
   for (const req of requirements) {
     const blockRows = await client.query(
       `SELECT 1 FROM blocks
@@ -78,6 +86,10 @@ export async function assertCapacityAvailable(client, { requirements, range, exc
       if (used + req.units > req.capacity) {
         throw conflict('SLOT_UNAVAILABLE', `resource "${req.resourceKey}" would exceed capacity (${used} + ${req.units} > ${req.capacity})`);
       }
+      // Room left AFTER this booking takes its share.
+      const headroom = req.capacity - used - req.units;
+      remaining = remaining === null ? headroom : Math.min(remaining, headroom);
     }
   }
+  return { remaining };
 }

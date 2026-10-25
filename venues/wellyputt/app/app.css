@@ -1,0 +1,363 @@
+/* WellyPutt booking flow — the golf theme, for this venue's app only.
+ *
+ * Restrained on purpose: flat shapes, the brand's own dark green and lime, no
+ * cartoons, no grass, no textures. The golf idea is carried by ONE device —
+ * a ball that moves along a line of flags as you play the round — plus the
+ * dimpled-ball hover the site already uses on its buttons. Everything else is
+ * ordinary, legible booking UI.
+ *
+ * Tokens come from /theme/tokens.css. Nothing here is venue-agnostic enough to
+ * belong in core, which is exactly why it lives beside the venue's app.
+ */
+
+/* A gentle overshoot, so the ball arrives and settles rather than stopping dead. */
+:root {
+  --putt-roll: 400ms;
+  --putt-settle: cubic-bezier(0.34, 1.28, 0.64, 1);
+}
+
+/* ---- The putt: progress as a hole-by-hole round ------------------------- */
+.putt {
+  position: relative;
+  margin: 0 0 clamp(22px, 3.5vw, 34px);
+  padding: 26px 0 0;
+}
+.putt__label {
+  font-family: var(--font-head);
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-dim);
+  margin: 0 0 14px;
+}
+.putt__label b { color: var(--white); font-weight: 600; }
+
+/* The fairway: one hairline the whole round sits on. */
+.putt__track {
+  position: relative;
+  height: 46px;
+}
+.putt__line {
+  position: absolute;
+  left: 7px; right: 7px; top: 30px; height: 2px;
+  background: var(--line-strong);
+  border-radius: 2px;
+}
+/* The part already played, in lime. */
+.putt__line-done {
+  position: absolute;
+  left: 7px; top: 30px; height: 2px;
+  background: var(--lime);
+  border-radius: 2px;
+  transition: width var(--putt-roll) var(--putt-settle);
+}
+
+/* The flags stand ON the fairway: their bases land on the line at top:30, not
+   at the bottom of the track box. */
+.putt__flags {
+  position: absolute;
+  inset: 0 0 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+
+/* A flag is a button when you can go back to it, and a plain marker when you
+   cannot — so the pointer and the keyboard agree about what is reachable. */
+.putt__flag {
+  position: relative;
+  width: 14px; height: 30px;
+  padding: 0; border: 0; background: none;
+  display: flex; align-items: flex-end; justify-content: center;
+  color: var(--muted-dim);
+}
+button.putt__flag { cursor: pointer; }
+button.putt__flag:hover { color: var(--lime-bright); }
+.putt__flag svg { display: block; overflow: visible; }
+.putt__flag .pole { stroke: currentColor; stroke-width: 1.5; }
+.putt__flag .cloth { fill: none; stroke: currentColor; stroke-width: 1.5; }
+
+.putt__flag--done { color: var(--lime); }
+.putt__flag--done .cloth { fill: var(--lime); stroke: var(--lime); }
+.putt__flag--now { color: var(--white); }
+.putt__flag--now .cloth { fill: var(--white); stroke: var(--white); }
+/* The current hole breathes, very slightly. It is the only thing on the page
+   that moves without being asked to. */
+.putt__flag--now .cloth { animation: putt-pulse 2.6s ease-in-out infinite; transform-origin: 3px 5px; }
+@keyframes putt-pulse {
+  0%, 100% { opacity: 1; transform: scaleX(1); }
+  50% { opacity: 0.72; transform: scaleX(0.9); }
+}
+
+/* The ball. It sits ON the line and slides to the flag of the current hole. */
+.putt__ball {
+  position: absolute;
+  top: 22px;
+  width: 15px; height: 15px;
+  margin-left: -7px;
+  transition: left var(--putt-roll) var(--putt-settle), transform var(--putt-roll) var(--putt-settle);
+  pointer-events: none;
+}
+.putt__ball svg { display: block; }
+
+/* The last hole: the ball drops and the flag lifts out, the way it does when
+   the round is over. */
+/* The ball drops into the cup and STAYS there, smaller and sitting low —
+   fading it out left the finished track with an apparent smudge on it. */
+.putt--sunk .putt__ball { animation: putt-sink 620ms var(--ease) forwards; }
+@keyframes putt-sink {
+  0% { transform: translateY(0) scale(1); }
+  55% { transform: translateY(5px) scale(1); }
+  100% { transform: translateY(9px) scale(0.72); }
+}
+.putt__cup {
+  position: absolute;
+  top: 28px; width: 17px; height: 7px; margin-left: -8px;
+  border-radius: 50%;
+  background: var(--green-900);
+  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.6);
+  border: 1px solid var(--line-strong);
+}
+.putt--sunk .putt__flag--now { animation: putt-lift 620ms var(--ease) forwards; }
+@keyframes putt-lift {
+  0% { transform: translateY(0); }
+  100% { transform: translateY(-9px); }
+}
+
+/* Mobile: the flags alone, with the hole named underneath — a row of five
+   labels does not fit and does not need to. */
+.putt__now-name {
+  display: none;
+  font-family: var(--font-head);
+  font-weight: 600;
+  margin: 10px 0 0;
+}
+@media (max-width: 700px) {
+  .putt__now-name { display: block; }
+  .putt__label { margin-bottom: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .putt__ball { transition: none; }
+  .putt__line-done { transition: none; }
+  .putt__flag--now .cloth { animation: none; }
+  .putt--sunk .putt__ball { animation: none; transform: translateY(9px) scale(0.72); }
+  .putt--sunk .putt__flag--now { animation: none; transform: translateY(-9px); }
+}
+
+/* ---- The scorecard: the summary, kept as a card you fill in -------------- */
+.card-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 2px solid var(--line-strong);
+}
+.card-head h3 { font-size: 1.05rem; margin: 0; }
+.card-head span {
+  font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--muted-dim);
+}
+
+/* The site styles `.gift-summary__content dl` as a two-column grid. The
+   scorecard rules its own rows, so it opts out — and needs the same
+   specificity to do it, or the site's rule wins and every row pairs up with
+   its neighbour. */
+.gift-summary__content .scorecard { display: block; margin: 0; }
+.scorecard__row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.scorecard__row dt {
+  font-size: 0.74rem; letter-spacing: 0.07em; text-transform: uppercase;
+  color: var(--muted-dim);
+  grid-column: 1 / -1;
+  margin-bottom: -4px;
+}
+.scorecard__row dd { margin: 0; font-size: 0.93rem; }
+.scorecard__row .val { font-weight: 500; }
+.scorecard__row .amt { font-variant-numeric: tabular-nums; color: var(--muted); }
+.scorecard__row--empty dd { color: var(--muted-dim); }
+
+/* The card's total, ruled off like the bottom of a real one. */
+.scorecard__total {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px; padding-top: 12px;
+  border-top: 2px solid var(--line-strong);
+  font-family: var(--font-head);
+}
+.scorecard__total b { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.scorecard__total span { font-size: 0.9rem; color: var(--muted); }
+
+/* An unconfirmed figure says so, next to the number and never instead of it. */
+.ph-tag {
+  display: inline-block; margin-left: 7px;
+  padding: 1px 7px; border-radius: var(--radius-pill);
+  font-size: 0.66rem; letter-spacing: 0.04em;
+  border: 1px dashed var(--lime); color: var(--lime);
+  white-space: nowrap; vertical-align: 1px;
+}
+
+/* ---- Steppers: the site's golf-ball hover, on the +/- buttons ----------- */
+.stepper button {
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.18s var(--ease), color 0.18s var(--ease);
+}
+/* The button BECOMES the ball: a white dimpled face rolls in underneath, and
+   the + or − stays on top in dark ink. An earlier version hid the glyph while
+   the ball showed, which on a touch screen left the button a blank white
+   circle after every tap, because focus persists there. The label never
+   leaves. */
+.stepper button:not([disabled])::after {
+  content: "";
+  position: absolute; inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(1.5px 1.5px at 32% 34%, rgba(14, 26, 23, 0.26) 60%, transparent 62%),
+    radial-gradient(1.5px 1.5px at 66% 42%, rgba(14, 26, 23, 0.26) 60%, transparent 62%),
+    radial-gradient(1.5px 1.5px at 45% 68%, rgba(14, 26, 23, 0.26) 60%, transparent 62%),
+    #fff;
+  transform: translateX(-130%) rotate(0deg);
+  transition: transform 0.26s var(--ease);
+  pointer-events: none;
+  z-index: 0;
+}
+.stepper button > * { position: relative; z-index: 1; }
+.stepper button:not([disabled]):hover::after,
+.stepper button:not([disabled]):focus-visible::after {
+  transform: translateX(0) rotate(360deg);
+}
+.stepper button:not([disabled]):hover,
+.stepper button:not([disabled]):focus-visible {
+  border-color: var(--lime);
+  color: var(--ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .stepper button::after { transition: none; }
+}
+
+/* ---- Tee times ---------------------------------------------------------- */
+.slot { position: relative; }
+.slot.is-sel {
+  border-color: var(--lime);
+  box-shadow: inset 0 0 0 1px var(--lime);
+  color: var(--white);
+}
+/* A slot with few places left carries a small flag — the same mark as the
+   progress flags, so it reads as "this hole is filling up" rather than as a
+   warning icon borrowed from somewhere else. */
+.slot__flag {
+  position: absolute; top: 4px; right: 5px;
+  width: 10px; height: 13px;
+  color: var(--lime);
+}
+/* The pin's own colours. Without these the shared flag SVG falls back to the
+   browser's default fill — a black speck — because the pole and cloth rules
+   are scoped to the progress track. */
+.slot__flag svg { display: block; overflow: visible; }
+.slot__flag .pole { stroke: currentColor; stroke-width: 1.6; }
+.slot__flag .cloth { fill: currentColor; stroke: currentColor; stroke-width: 1.2; }
+.slot--tight { padding-right: 20px; }
+
+/* ---- Loading: a ball rolling along a line, not a spinner ---------------- */
+.rolling {
+  display: flex; align-items: center; gap: 12px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  padding: 10px 0;
+}
+.rolling__track {
+  position: relative;
+  flex: 0 0 86px; height: 13px;
+}
+.rolling__track::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 1px;
+  height: 2px; background: var(--line-strong); border-radius: 2px;
+}
+.rolling__ball {
+  position: absolute; bottom: 2px; left: 0;
+  width: 11px; height: 11px;
+  animation: rolling-run 1.5s var(--ease) infinite;
+}
+.rolling__ball svg { display: block; }
+@keyframes rolling-run {
+  0% { transform: translateX(0) rotate(0deg); }
+  100% { transform: translateX(75px) rotate(540deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rolling__ball { animation: none; left: 32px; }
+}
+
+/* ---- Confirmed: the ball drops, then the round is shown ----------------- */
+/* The ball drops and STAYS in the cup — resting in it, half behind the rim,
+   not fading out. The still frame has to read as "in the hole" on its own,
+   because most people will see this screen after the motion has finished (and
+   everyone with reduced motion sees only the still frame). */
+.sunk-mark {
+  width: 70px; height: 70px;
+  margin: 0 auto 10px;
+  position: relative;
+}
+.sunk-mark__ball {
+  position: absolute; left: 50%; top: 4px; margin-left: -11px;
+  width: 22px; height: 22px;
+  animation: sunk-drop 740ms var(--ease) forwards;
+}
+.sunk-mark__ball svg { display: block; }
+/* The cup is drawn AFTER the ball in the stacking order, so its front rim
+   overlaps the ball and the ball sits inside rather than on top. */
+.sunk-mark__cup {
+  position: absolute; left: 50%; bottom: 12px; margin-left: -17px;
+  width: 34px; height: 13px; border-radius: 50%;
+  background: var(--green-900);
+  border: 1px solid var(--line-strong);
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.55);
+  clip-path: polygon(0 42%, 100% 42%, 100% 100%, 0 100%);
+  z-index: 2;
+}
+/* The back rim, behind the ball, so the cup still reads as an ellipse. */
+.sunk-mark::after {
+  content: "";
+  position: absolute; left: 50%; bottom: 12px; margin-left: -17px;
+  width: 34px; height: 13px; border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  background: var(--green-900);
+}
+@keyframes sunk-drop {
+  0% { transform: translateY(-10px) scale(1); opacity: 0; }
+  30% { transform: translateY(0) scale(1); opacity: 1; }
+  100% { transform: translateY(40px) scale(0.72); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sunk-mark__ball { animation: none; transform: translateY(40px) scale(0.72); opacity: 1; }
+}
+
+/* A look at what they have just booked. Flat, square-cornered thumbnails in a
+   row: a reel if the venue ever ships one, these holes until then. */
+.peek { margin-top: clamp(26px, 4vw, 38px); }
+.peek__head {
+  font-family: var(--font-head); font-weight: 600;
+  margin: 0 0 12px; font-size: 1rem;
+}
+.peek__strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 10px;
+}
+.peek__strip figure { margin: 0; }
+.peek__strip img {
+  width: 100%; aspect-ratio: 4 / 3; object-fit: cover;
+  border-radius: var(--radius);
+  display: block;
+}
+.peek__strip figcaption {
+  margin-top: 6px; font-size: 0.78rem; color: var(--muted-dim);
+}
+.peek__video {
+  width: 100%; border-radius: var(--radius); display: block;
+}

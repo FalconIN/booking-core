@@ -7,7 +7,7 @@ import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { DateTime } from 'luxon';
 import { createPool } from '../../core/lib/db.js';
-import { createBooking, requestHold } from '../../core/modules/booking/index.js';
+import { createBooking, requestHold, listAvailability } from '../../core/modules/booking/index.js';
 import { buildCtx, newCustomerActor, newStaffActor, cleanupBookings } from '../helpers/booking-fixtures.js';
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
@@ -150,5 +150,52 @@ describe('booking ref', () => {
     const result = await createBooking(pool, ctx, { source: 'web', packageKey: 'simple_pkg', localDate: nextMonday(), localStart: '09:00', guests: { adults: 1, children: 0 } }, actor);
     createdBookingIds.push(result.booking.id);
     assert.match(result.booking.ref, /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/);
+  });
+});
+
+// A slot picker wants to say "nearly full", and the capacity check already
+// knows the answer — it has to, to decide whether the slot can be had at all.
+// Handing that number back is what lets the venue's flow mark a tee time
+// without running the same queries a second time.
+describe('listAvailability reports how much room is left', () => {
+  test('remaining falls as the slot fills, and the slot disappears when it is full', async () => {
+    const { ctx } = buildCtx();
+    const date = '2027-03-08';
+    const at = '12:00';
+
+    const before = await listAvailability(pool, ctx, { packageKey: 'capacity_five_pkg', localDate: date, guestsTotal: 1 });
+    const slotBefore = before.find((s) => s.localStart === at);
+    // Capacity 5, this package takes 1 unit per booking, so one more booking
+    // leaves 4 behind it.
+    assert.equal(slotBefore.remaining, 4);
+
+    for (let i = 0; i < 4; i += 1) {
+      const { booking } = await createBooking(pool, ctx, {
+        source: 'admin', packageKey: 'capacity_five_pkg', localDate: date, localStart: at,
+        guests: { adults: 1, children: 0 }, noExpiry: true,
+        customer: { name: `Filler ${i}`, email: `fill-${i}-${Date.now()}@example.invalid`, phone: '021 555 0001' },
+      }, newStaffActor());
+      createdBookingIds.push(booking.id);
+    }
+
+    const nearlyFull = await listAvailability(pool, ctx, { packageKey: 'capacity_five_pkg', localDate: date, guestsTotal: 1 });
+    assert.equal(nearlyFull.find((s) => s.localStart === at).remaining, 0, 'one place left, and this booking would take it');
+
+    const { booking: last } = await createBooking(pool, ctx, {
+      source: 'admin', packageKey: 'capacity_five_pkg', localDate: date, localStart: at,
+      guests: { adults: 1, children: 0 }, noExpiry: true,
+      customer: { name: 'Last', email: `last-${Date.now()}@example.invalid`, phone: '021 555 0002' },
+    }, newStaffActor());
+    createdBookingIds.push(last.id);
+
+    const full = await listAvailability(pool, ctx, { packageKey: 'capacity_five_pkg', localDate: date, guestsTotal: 1 });
+    assert.equal(full.find((s) => s.localStart === at), undefined, 'a full slot is not offered at all');
+  });
+
+  test('a package that takes the venue exclusively reports no number', async () => {
+    const { ctx } = buildCtx();
+    const slots = await listAvailability(pool, ctx, { packageKey: 'whole_venue_pkg', localDate: '2027-03-08', guestsTotal: 20 });
+    assert.ok(slots.length > 0, 'the whole-venue package is offered on a Monday evening');
+    assert.equal(slots[0].remaining, null, '"how many more fit" is not a question with an answer here');
   });
 });

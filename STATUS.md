@@ -463,6 +463,48 @@ zone; verified against luxon every half hour across both DST weekends in three
 zones, 1726/1728 agreeing (the two are the repeated hour at the end of NZ
 daylight saving, documented at the function).
 
+### WellyPutt booking flow, golf theme (2026-10-25)
+
+The venue's own app (`venues/wellyputt/app/`) restyled around one idea: you are
+playing a round. Staged flow, sticky summary and brand tokens are unchanged;
+the theme is carried by a ball, a flag and the line they sit on, and nothing
+else. Flat shapes, no cartoons, no grass. All of it lives in the venue's new
+`app/app.css` — core is untouched by the styling.
+
+- **The putt.** A fairway line with one flag per step, labelled "Hole N of 5"
+  (fewer when the package has no add-ons step). The ball rolls to the next flag
+  on Continue, 400ms with a slight settle. Played holes are lime and are real
+  buttons back to that step; the hole in play is white and breathes; holes
+  ahead are outlined. On success the ball drops into a cup and the flag lifts.
+  Under 700px the labels go and the current hole is named underneath.
+- **The scorecard.** The summary is ruled rows with the card total at the foot,
+  "Your card · $X". Group placeholder prices keep their tag.
+- **Steppers and tee times.** The +/- buttons take the site's golf-ball hover:
+  the ball rolls in behind the glyph, which stays put. Tee times that are
+  filling up carry a small pin, and the selected one takes a lime outline.
+- **Loading** is a ball running down a line, never a spinner.
+- **Microcopy**, one pun per step at most: "Tee up your round", "Who's
+  playing?", "Pick your tee time", and "Sink it" on the pay button.
+- **Reduced motion** is honoured throughout: nothing rolls, the ball simply
+  sits on the current flag, and the sunk ball rests in the cup as a still.
+
+**One core change behind it.** "Nearly full" needed a number nobody was
+returning. `assertCapacityAvailable` already computes the headroom to make its
+decision, so it now hands that back, and `listAvailability` passes it on as
+`remaining` on each slot — null for a package that takes the venue
+exclusively, where the question has no answer. Additive, so every existing
+caller is unaffected; covered by two tests in `booking-engine.test.js`.
+
+**Two things worth knowing.**
+- The brief asked for the tour reel on the confirmation screen "if the file
+  exists in assets". It does not — there is no video anywhere in the venue's
+  assets — so the sneak peek is three of the real hole photos instead, and the
+  reel drops into the same place when the venue ships one.
+- The demo database carries four "School Group" bookings at 11:00 on 9 Nov.
+  They exist so a tee time is genuinely nearly full, which is the only way the
+  pin and the calendar's `+N` collapse can be seen at all; the seeded fortnight
+  on its own never fills a slot.
+
 ### Still to do
 
 **Before the demo** — nothing known. `npm run check` is green at 405 tests, the

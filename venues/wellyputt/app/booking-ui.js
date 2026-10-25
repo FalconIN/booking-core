@@ -28,15 +28,56 @@ const el = (tag, attrs = {}, ...kids) => {
 };
 const announce = (t) => { $('#live').textContent = t; };
 
+// ---- the golf marks -----------------------------------------------------
+// Three small SVGs, built as nodes like everything else (the venue's static
+// rule forbids turning data into markup). They are the whole of the theme:
+// a ball, a flag and the line they sit on.
+const NS = 'http://www.w3.org/2000/svg';
+const svg = (attrs, ...kids) => {
+  const n = document.createElementNS(NS, 'svg');
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+  n.setAttribute('aria-hidden', 'true');
+  for (const kid of kids.flat()) if (kid) n.append(kid);
+  return n;
+};
+const shape = (tag, attrs) => {
+  const n = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+  return n;
+};
+
+// A white ball with three dimples — the same mark the site rolls into its
+// buttons, so the flow and the site are plainly the same product.
+const ballSvg = (size = 15) =>
+  svg({ viewBox: '0 0 16 16', width: size, height: size },
+    shape('circle', { cx: 8, cy: 8, r: 7.4, fill: '#fff' }),
+    shape('circle', { cx: 5.6, cy: 6, r: 0.95, fill: 'rgba(14,26,23,0.26)' }),
+    shape('circle', { cx: 9.8, cy: 6.6, r: 0.95, fill: 'rgba(14,26,23,0.26)' }),
+    shape('circle', { cx: 7.4, cy: 10, r: 0.95, fill: 'rgba(14,26,23,0.26)' }));
+
+// A pin: pole plus pennant. Filled when the hole is played, outlined when it
+// is still ahead.
+const flagSvg = (w = 14, h = 20) =>
+  svg({ viewBox: '0 0 14 20', width: w, height: h },
+    shape('path', { class: 'pole', d: 'M3 19V1', fill: 'none', 'stroke-linecap': 'round' }),
+    shape('path', { class: 'cloth', d: 'M3 1.6h8.2L8 5l3.2 3.4H3z', 'stroke-linejoin': 'round' }));
+
+// "Checking times…" as a ball running down a line.
+const rollingLine = (label) =>
+  el('p', { class: 'rolling' },
+    el('span', { class: 'rolling__track' }, el('span', { class: 'rolling__ball' }, ballSvg(11))),
+    el('span', { text: label }));
+
 // ---- step model ---------------------------------------------------------
 // Our own order; each maps onto the core controller's own step names only for
 // validation purposes.
+// One pun per step at most, and none of them in the way of the instruction.
 const STEPS = [
-  { id: 'what', n: 1, title: 'What are you booking?' },
-  { id: 'who', n: 2, title: "Who's coming?" },
-  { id: 'when', n: 3, title: 'Date & time' },
-  { id: 'extras', n: 4, title: 'Add extras' },
-  { id: 'details', n: 5, title: 'Your details' },
+  { id: 'what', n: 1, title: 'Tee up your round', short: 'Your round' },
+  { id: 'who', n: 2, title: "Who's playing?", short: 'Players' },
+  { id: 'when', n: 3, title: 'Pick your tee time', short: 'Tee time' },
+  { id: 'extras', n: 4, title: 'Anything else?', short: 'Extras' },
+  { id: 'details', n: 5, title: 'Your details', short: 'Details' },
 ];
 
 const ui = {
@@ -54,12 +95,22 @@ let client;
 // Wire format is snake_case (docs/API.md), so these are auth_adapter / payments_adapter.
 let clientConfig = { auth_adapter: 'dev', payments_adapter: 'fake' };
 
+// Below this many spare places, a tee time is "filling up". Eight is a little
+// over one large family — enough that the next group probably will not fit.
+const TIGHT_SLOT = 8;
+
 const pkgOf = (s) => s.packages.find((p) => p.key === s.selection.package_key) ?? null;
 const isGroup = (s) => {
   const p = pkgOf(s);
   return p ? !isTicketed(p) : false;
 };
-const stepsFor = (s) => STEPS.filter((st) => (st.id === 'extras' ? (pkgOf(s)?.addons?.length ?? 0) > 0 : true));
+// Which holes this round has. The extras step only exists when the package
+// being booked actually has add-ons — but before anything is chosen, show the
+// full round rather than quietly starting at four and growing to five.
+const stepsFor = (s) => {
+  if (!pkgOf(s)) return STEPS;
+  return STEPS.filter((st) => (st.id === 'extras' ? (pkgOf(s).addons?.length ?? 0) > 0 : true));
+};
 
 // A short human blurb per package, from facts the venue publishes.
 const BLURB = {
@@ -68,6 +119,54 @@ const BLURB = {
   company_outing: 'From 5 to 50 players',
   private_session: 'The whole venue to yourselves',
 };
+
+// ---- the putt: where you are in the round -------------------------------
+// A flag per step on one line, with the ball sitting at the hole being played.
+// Completed holes are lime and go back when clicked; the one in play is white
+// and breathes; the ones ahead are outlined. It replaces a percentage bar
+// because a round of golf is counted in holes, not percent.
+function puttTrack(s, { sunk = false } = {}) {
+  const defs = stepsFor(s);
+  const order = defs.map((d) => d.id);
+  const atIndex = sunk ? defs.length - 1 : Math.max(0, order.indexOf(ui.open));
+  const lastIndex = defs.length - 1;
+  // The flags are 14px wide and spread with space-between, so the first sits
+  // at 7px and the last at 7px from the right. The ball has to land on a flag,
+  // not at a percentage of the container, so it uses the same arithmetic.
+  const FLAG_W = 14;
+  const fracOf = (i) => (lastIndex === 0 ? 0 : i / lastIndex);
+  const atOf = (i) => `calc(${(FLAG_W / 2).toFixed(0)}px + ${fracOf(i)} * (100% - ${FLAG_W}px))`;
+
+  const flags = defs.map((d, i) => {
+    const done = sunk || (ui.done.has(d.id) && i < atIndex);
+    const now = !sunk && i === atIndex;
+    const cls = `putt__flag ${done ? 'putt__flag--done' : now ? 'putt__flag--now' : ''}`;
+    // Only a hole already played is a button; the rest are markers, so nothing
+    // reachable by keyboard does nothing when you get there.
+    if (done && !sunk) {
+      return el('button', {
+        class: cls, type: 'button',
+        'aria-label': `Back to hole ${i + 1}: ${d.short}`,
+        onclick: () => { ui.open = d.id; render(); },
+      }, flagSvg());
+    }
+    return el('span', { class: cls, 'aria-hidden': 'true' }, flagSvg());
+  });
+
+  const ball = el('span', { class: 'putt__ball', style: `left:${atOf(atIndex)}` }, ballSvg());
+  const cup = sunk ? el('span', { class: 'putt__cup', style: `left:${atOf(lastIndex)}` }) : null;
+
+  return el('div', { class: `putt${sunk ? ' putt--sunk' : ''}` },
+    el('p', { class: 'putt__label' },
+      el('b', { text: `Hole ${atIndex + 1}` }), ` of ${defs.length}`),
+    el('div', { class: 'putt__track' },
+      el('span', { class: 'putt__line' }),
+      el('span', { class: 'putt__line-done', style: `width:${fracOf(atIndex) === 0 ? '0px' : `calc(${fracOf(atIndex)} * (100% - ${FLAG_W}px))`}` }),
+      cup,
+      el('div', { class: 'putt__flags' }, flags),
+      ball),
+    el('p', { class: 'putt__now-name', text: defs[atIndex]?.title ?? '' }));
+}
 
 // ---- rendering ----------------------------------------------------------
 function stepShell(s, def, body, summaryText) {
@@ -133,9 +232,11 @@ function ticketRow(s, { key, label, price, qty, onChange, max }) {
     el(
       'div',
       { class: 'stepper' },
-      el('button', { type: 'button', 'aria-label': `One fewer ${label}`, disabled: qty <= 0, onclick: () => onChange(qty - 1) }, '−'),
+      // The glyph is wrapped so it can sit ABOVE the golf-ball face that rolls
+      // in behind it on hover; a bare text node cannot be stacked.
+      el('button', { type: 'button', 'aria-label': `One fewer ${label}`, disabled: qty <= 0, onclick: () => onChange(qty - 1) }, el('span', { text: '−' })),
       el('span', { class: 'qty', text: String(qty), 'aria-live': 'polite' }),
-      el('button', { type: 'button', 'aria-label': `One more ${label}`, disabled: qty >= max, onclick: () => onChange(qty + 1) }, '+')
+      el('button', { type: 'button', 'aria-label': `One more ${label}`, disabled: qty >= max, onclick: () => onChange(qty + 1) }, el('span', { text: '+' }))
     )
   );
 }
@@ -212,7 +313,11 @@ function stepWho(s, def) {
   }
 
   const v = validateStep('guests', s);
-  if (!v.ok) body.push(el('p', { class: 'notice', style: 'border-color:var(--lime)' }, Object.values(v.errors)[0]));
+  // Only once they have started choosing. On arrival the step is empty by
+  // definition, and "choose at least one ticket" under a disabled Continue
+  // reads as something already gone wrong.
+  const started = isTicketed(pkg) ? flow.derivedGuests().total > 0 : (s.selection.guests.adults + s.selection.guests.children) > 0;
+  if (!v.ok && started) body.push(el('p', { class: 'notice', style: 'border-color:var(--lime)' }, Object.values(v.errors)[0]));
   body.push(continueBtn('Continue', v.ok, () => advance(s, 'who')));
 
   const d = flow.derivedGuests();
@@ -233,22 +338,33 @@ function stepWhen(s, def) {
     )
   );
 
-  if (s.availability.loading) body.push(el('p', { class: 'muted', text: 'Checking times…' }));
+  if (s.availability.loading) body.push(rollingLine('Checking tee times…'));
   else if (s.selection.local_date && s.availability.slots.length === 0) {
     body.push(el('p', { class: 'callout' }, el('div', {}, 'Nothing free that day for this many players. Try another date, or fewer players.')));
   } else if (s.availability.slots.length) {
     const grid = el('div', { class: 'slot-grid' });
     for (const slot of s.availability.slots) {
+      // `remaining` is how many more players would still fit after this party.
+      // Under a course-full of spare room, the slot is filling up and says so —
+      // with the same pin used on the progress line, and in words for anyone
+      // who cannot see the colour.
+      const tight = typeof slot.remaining === 'number' && slot.remaining <= TIGHT_SLOT;
+      const sel = s.selection.local_start === slot.local_start;
       grid.append(
         el('button', {
-          class: `slot ${s.selection.local_start === slot.local_start ? 'is-sel' : ''}`,
+          class: `slot ${sel ? 'is-sel' : ''}${tight ? ' slot--tight' : ''}`,
           type: 'button',
-          text: slot.local_start,
+          'aria-label': tight ? `${slot.local_start} — only ${slot.remaining} places left` : slot.local_start,
           onclick: () => { flow.selectSlot(slot.local_start); render(); },
-        })
+        },
+          el('span', { text: slot.local_start }),
+          tight ? el('span', { class: 'slot__flag' }, flagSvg(10, 13)) : null)
       );
     }
     body.push(grid);
+    if (s.availability.slots.some((x) => typeof x.remaining === 'number' && x.remaining <= TIGHT_SLOT)) {
+      body.push(el('p', { class: 'muted mt-s', style: 'font-size:0.82rem', text: 'A pin marks a tee time that is filling up.' }));
+    }
   }
 
   if (s.errors.local_start) body.push(el('p', { class: 'notice', style: 'border-color:var(--lime)' }, s.errors.local_start));
@@ -375,7 +491,7 @@ function stepDetails(s, def) {
         disabled: !detailsOk || !ui.agreed || Boolean(s.busy),
         onclick: takeHold,
       },
-      s.busy ? 'Working…' : isGroup(s) ? 'Continue to deposit' : 'Pay & confirm'
+      s.busy ? 'Lining it up…' : isGroup(s) ? 'Continue to deposit' : 'Sink it'
     )
   );
 
@@ -419,7 +535,7 @@ function payView(s) {
       el('div', { class: 'notice mt-s' }, 'Demo mode: no real payment processor is configured, so this button stands in for the card form and completes the booking the way a real payment webhook would.')
     );
     body.push(
-      el('button', { class: 'btn btn--primary btn--block mt-m', type: 'button', disabled: ui.paying, onclick: demoPay }, ui.paying ? 'Confirming…' : 'Pay (demo)')
+      el('button', { class: 'btn btn--primary btn--block mt-m', type: 'button', disabled: ui.paying, onclick: demoPay }, ui.paying ? 'Rolling…' : 'Sink it (demo)')
     );
   } else {
     body.push(el('div', { id: 'payment-element', class: 'mt-s' }));
@@ -454,28 +570,47 @@ function summaryView(s) {
   const extras = s.selection.addons.map((a) => s.config?.addons?.find((x) => x.key === a.addon_key)?.name).filter(Boolean);
   const total = s.quote?.total_cents ?? 0;
 
-  const dl = el('dl', { style: 'margin-top:14px' });
-  const row = (k, v) => { dl.append(el('dt', { text: k }), el('dd', { text: v })); };
-  row('Booking', pkg?.name ?? 'Not chosen yet');
-  row('Who', who);
-  row('When', when);
-  row('Extras', extras.length ? extras.join(', ') : 'None');
+  // A scorecard: one ruled row per choice, filled in as the round is played,
+  // and the card total at the foot. The per-line prices come from the server's
+  // quote, never from anything worked out here.
+  const placeholder = isGroup(s);
+  const lineFor = (key) => (s.quote?.lines ?? []).filter((l) => l.kind === key);
+  const ticketTotal = lineFor('ticket').reduce((n, l) => n + l.line_total_cents, 0);
+  const addonTotal = lineFor('addon').reduce((n, l) => n + l.line_total_cents, 0);
+
+  const card = el('dl', { class: 'scorecard' });
+  const row = (label, value, amount, empty) => {
+    card.append(el('div', { class: `scorecard__row${empty ? ' scorecard__row--empty' : ''}` },
+      el('dt', { text: label }),
+      el('dd', { class: 'val' }, value, amount != null && placeholder ? el('span', { class: 'ph-tag', text: 'Placeholder' }) : null),
+      amount != null ? el('dd', { class: 'amt', text: money(amount) }) : null));
+  };
+  row('Round', pkg?.name ?? 'Not chosen yet', pkg && ticketTotal ? ticketTotal : null, !pkg);
+  row('Players', who, null, who === 'Not set');
+  row('Tee time', when, null, when === 'Not set');
+  if (extras.length || (pkg?.addons?.length ?? 0) > 0) {
+    row('Extras', extras.length ? extras.join(', ') : 'None', addonTotal || null, !extras.length);
+  }
 
   const content = el(
     'div',
     { class: 'gift-summary__content' },
-    el('h3', { style: 'font-size:1.1rem', text: 'Your booking' }),
-    dl,
-    el('div', { class: 'total', style: 'display:flex;justify-content:space-between' }, el('span', { text: 'Total' }), el('span', { text: money(total) })),
-    s.quote?.tax_cents ? el('p', { class: 'muted', style: 'font-size:0.78rem;margin-top:8px', text: `Includes GST of ${money(s.quote.tax_cents)}` }) : el('p', { class: 'muted', style: 'font-size:0.78rem;margin-top:8px', text: 'Prices are GST-inclusive.' }),
-    el('p', { class: 'muted', style: 'font-size:0.76rem;margin-top:8px', text: isGroup(s) ? 'Full payment for rounds; a deposit for group bookings.' : 'Full payment is taken now.' }),
+    el('div', { class: 'card-head' }, el('h3', { text: 'Your card' }), el('span', { text: 'WellyPutt' })),
+    card,
+    el('div', { class: 'scorecard__total' },
+      el('span', { text: 'Your card' }),
+      el('b', { text: money(total) })),
+    s.quote?.tax_cents
+      ? el('p', { class: 'muted', style: 'font-size:0.78rem;margin-top:8px', text: `Includes GST of ${money(s.quote.tax_cents)}` })
+      : el('p', { class: 'muted', style: 'font-size:0.78rem;margin-top:8px', text: 'Prices are GST-inclusive.' }),
+    el('p', { class: 'muted', style: 'font-size:0.76rem;margin-top:8px', text: isGroup(s) ? 'Group prices are confirmed after enquiry; a deposit secures the booking.' : 'Full payment is taken now.' }),
     s.quote_error ? el('p', { class: 'notice mt-s' }, s.quote_error.message) : null
   );
 
   const bar = el('button', { class: 'gift-summary__bar', type: 'button', 'aria-expanded': 'false', onclick: (e) => {
     const open = $('#summary').classList.toggle('expanded');
     e.currentTarget.setAttribute('aria-expanded', open ? 'true' : 'false');
-  } }, el('span', { text: `Your booking · ${money(total)}` }), el('span', { class: 'chev', text: '▾' }));
+  } }, el('span', { text: `Your card · ${money(total)}` }), el('span', { class: 'chev', text: '▾' }));
 
   return [bar, content];
 }
@@ -490,9 +625,14 @@ function confirmedView(s) {
   row('Players', String(b.guests.total));
   row('Paid', money(b.paid_cents));
   return [
-    el('span', { class: 'tick', text: '✓' }),
-    el('h2', { class: 'h-lg', text: "You're booked!" }),
+    // The ball drops into the cup: the one flourish in the flow, at the one
+    // moment it is earned.
+    el('div', { class: 'sunk-mark' },
+      el('span', { class: 'sunk-mark__cup' }),
+      el('span', { class: 'sunk-mark__ball' }, ballSvg(19))),
+    el('h2', { class: 'h-lg', text: "Hole in one! You're booked." }),
     el('p', { class: 'lead mt-s center', style: 'margin-inline:auto', text: `Quote ${b.ref} if you need to get in touch. A confirmation email is on its way.` }),
+    puttTrack(flow.getState(), { sunk: true }),
     dl,
     el(
       'div',
@@ -500,7 +640,25 @@ function confirmedView(s) {
       el('a', { class: 'btn btn--primary', href: '/the-course.html' }, 'See the course'),
       el('a', { class: 'btn btn--ghost', href: '/' }, 'Back to home')
     ),
+    sneakPeek(),
   ];
+}
+
+// A look at what they have just booked. The brief asked for the tour reel if
+// one exists in assets; the venue has not shipped one, so this shows three of
+// the actual holes instead and the reel slots straight in when it arrives.
+const PEEK_HOLES = [
+  { src: '/assets/img/hole-windmill.webp', caption: 'The Windmill' },
+  { src: '/assets/img/hole-harbourmonster.webp', caption: 'Harbour Monster' },
+  { src: '/assets/img/hole-cablecar.webp', caption: 'The Cable Car' },
+];
+function sneakPeek() {
+  return el('div', { class: 'peek' },
+    el('p', { class: 'peek__head', text: 'A look at what you are in for' }),
+    el('div', { class: 'peek__strip' },
+      PEEK_HOLES.map((h) => el('figure', {},
+        el('img', { src: h.src, alt: h.caption, loading: 'lazy', width: 400, height: 300 }),
+        el('figcaption', { text: h.caption })))));
 }
 
 // ---- top-level render ---------------------------------------------------
@@ -540,13 +698,15 @@ function paintAll() {
   }
 
   if (!s.ready) {
-    steps.replaceChildren(el('p', { class: 'muted', text: 'Loading…' }));
+    steps.replaceChildren(rollingLine('Getting the course ready…'));
     summary.replaceChildren();
     return;
   }
 
   if (s.step === 'pay') {
-    steps.replaceChildren(el('div', { class: 'gift-step is-open' }, el('div', { class: 'gift-step__body' }, payView(s))));
+    steps.replaceChildren(
+      puttTrack(s),
+      el('div', { class: 'gift-step is-open' }, el('div', { class: 'gift-step__body' }, payView(s))));
     summary.replaceChildren(...summaryView(s));
     return;
   }
@@ -561,7 +721,7 @@ function paintAll() {
     if (def.id === 'extras') return stepExtras(s, def);
     return stepDetails(s, def);
   });
-  steps.replaceChildren(...nodes);
+  steps.replaceChildren(puttTrack(s), ...nodes);
   summary.replaceChildren(...summaryView(s));
 }
 

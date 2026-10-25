@@ -832,8 +832,11 @@ export async function listAvailability(pool, ctx, { packageKey, localDate, guest
     const requirements = resolveConsumption(config, pkg, guestsTotal);
     const client = await pool.connect();
     try {
-      await assertCapacityAvailable(client, { requirements, range });
-      out.push({ localStart });
+      // `remaining` is how many more guests would still fit after this party,
+      // so a picker can mark a slot that is nearly full. null for a package
+      // that takes the venue exclusively, where the question does not apply.
+      const { remaining } = await assertCapacityAvailable(client, { requirements, range });
+      out.push({ localStart, remaining });
     } catch (err) {
       if (err.code !== 'SLOT_UNAVAILABLE') throw err;
     } finally {
