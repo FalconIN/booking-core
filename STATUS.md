@@ -175,7 +175,11 @@ Environment: Windows dev machine, Postgres 16 native on `localhost:5432` (user `
 
 ---
 
-## Phase 11: Headless direction + WellyPutt — **IN PROGRESS, NOTHING COMMITTED** (2026-10-25)
+## Phase 11: Headless direction + WellyPutt — **COMMITTED ON `main`** (2026-10-25)
+
+Three commits, fast-forwarded onto `main`: `5a0bb2f` (the phase, the admin
+rebuild and four money fixes), `8765efb` (the booking flow's golf theme) and
+the polish pass below. Nothing is pushed — this repository has no remote.
 
 Read this section first if you are picking the build up. Everything below is
 **staged or in the working tree, not committed**. `npm run check` is green:

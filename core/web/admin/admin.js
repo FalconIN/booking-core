@@ -110,7 +110,33 @@ function venueLocal(utcISO) {
   if (hour === 24) hour = 0;
   return { date: `${get('year')}-${get('month')}-${get('day')}`, minutes: hour * 60 + Number(get('minute')) };
 }
-const dayLabel = (s, opts = { weekday: 'short', day: 'numeric', month: 'short' }) => parseISO(s).toLocaleDateString(undefined, opts);
+// One way of writing a date, everywhere: "Mon 9 Nov". Never the ISO form —
+// 2026-11-09 is a storage format, not something to read off a screen during a
+// phone call. The local_date and local_start a booking carries are ALREADY in
+// the venue's own wall-clock terms, so this only has to format them; what it
+// must not do is hand the string to `new Date()` and let the browser's own
+// timezone shift the day, which is why parseISO builds the date from parts.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKDAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+const dayLabel = (s, { long = false, year = false } = {}) => {
+  if (!s) return '';
+  const [y, m, d] = String(s).split('-').map(Number);
+  const names = long ? WEEKDAYS_LONG : WEEKDAYS;
+  return `${names[parseISO(s).getDay()]} ${d} ${MONTHS[m - 1]}${year ? ` ${y}` : ''}`;
+};
+// An instant (an audit row, a payment) in the VENUE's day and clock, so the
+// times on screen all mean the same thing whoever is reading them.
+function stampLabel(iso) {
+  try {
+    const { date, minutes } = venueLocal(iso);
+    return `${dayLabel(date)}, ${timeLabel(minutes)}`;
+  } catch { return String(iso ?? ''); }
+}
+
+// A date and a time together, as staff would say them: "Mon 9 Nov, 12:30".
+const whenLabel = (date, start) => (start ? `${dayLabel(date)}, ${hhmm(start)}` : dayLabel(date));
 // Column headings read "Mon 19" rather than whatever order the locale puts a
 // bare weekday+day in.
 const dayHeadLabel = (s, long = false) => {
@@ -377,7 +403,7 @@ function moveControl(b, post) {
       describe: (f) => {
         if (!f.start) throw new Error('Pick one of the free times.');
         if (!f.reason) throw new Error('Give a reason — it goes on the audit trail.');
-        return [`Move ${b.ref} to `, el('b', { text: `${dayLabel(f.date)} at ${hhmm(f.start)}` }),
+        return [`Move ${b.ref} to `, el('b', { text: whenLabel(f.date, f.start) }),
           '. If the price changes, the difference is charged or refunded.'];
       },
       run: (f) => post('move', { reason: f.reason, changes: { local_date: f.date, local_start: f.start } }),
@@ -466,7 +492,7 @@ function bookingDetail(d, { compact = false } = {}) {
 
   const rows = [
     ['Ref', b.ref], ['Package', packageName(b.package_key)],
-    ['When', `${dayLabel(b.local_date)} at ${hhmm(b.local_start)}, ${b.duration_min} minutes`],
+    ['When', `${whenLabel(b.local_date, b.local_start)} · ${b.duration_min} minutes`],
     ['Guests', `${b.guests_total} (${b.guests_children} children)`],
     ['Total', money(b.total_cents), placeholderTag(b.package_key)],
     ['Paid', money(b.paid_cents)],
@@ -489,7 +515,7 @@ function bookingDetail(d, { compact = false } = {}) {
   } }, el('input', { name: 'note', required: true, placeholder: 'Add a note' }), el('button', { class: 'sm', text: 'Add' }));
 
   const head = el('div', { class: 'panel__head' },
-    el('div', {}, el('h2', { text: `Booking ${b.ref}` }), el('div', { class: 'dim', text: `${dayLabel(b.local_date)} at ${hhmm(b.local_start)}` })),
+    el('div', {}, el('h2', { text: `Booking ${b.ref}` }), el('div', { class: 'dim', text: whenLabel(b.local_date, b.local_start) })),
     el('div', { class: 'topbar__spacer' }),
     pill(tone),
     compact ? el('button', { class: 'ghost sm', text: '×', 'aria-label': 'Close', onclick: () => closePanel() }) : null);
@@ -504,7 +530,10 @@ function bookingDetail(d, { compact = false } = {}) {
       // bundle's composition label never appeared.
       { label: 'Ticket', render: (l) => {
         const name = ticketName(b.package_key, l.key);
-        return l.variant_key ? `${name} (${l.variant_key})` : name;
+        const parts = l.composition_index === undefined
+          ? null
+          : bundleComposition(b.package_key, l.key, l.composition_index, l.variant_key);
+        return parts ? `${name}: ${parts}` : name;
       } },
       { label: 'Qty', key: 'quantity', num: true },
       { label: 'Each', render: (l) => money(l.unit_price_cents), num: true },
@@ -607,7 +636,7 @@ function bookingDetail(d, { compact = false } = {}) {
     }),
     el('h3', { text: 'Audit timeline' }),
     table([
-      { label: 'When', render: (r) => new Date(r.at).toLocaleString() },
+      { label: 'When', render: (r) => stampLabel(r.at) },
       { label: 'Who', render: (r) => actorLabel(r) },
       { label: 'Action', render: (r) => auditLabel(r.action) },
     ], d.audit_timeline, { emptyText: 'No history yet.' }),
@@ -670,6 +699,28 @@ function ticketName(packageKey, lineKey) {
   return pkg?.tiers?.find((t) => t.key === lineKey)?.name
     ?? pkg?.bundles?.find((b) => b.key === lineKey)?.name
     ?? lineKey;
+}
+
+// A tier as a plain noun inside a sentence: "Kid (under 16)" is the price-list
+// name, but "2 kids" is how it should read in a composition.
+function tierNoun(name, count) {
+  const base = String(name ?? '').replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase();
+  return count === 1 ? base : `${base}s`;
+}
+
+// What a bundle line is made of — "2 adults + 2 kids" — rebuilt from the
+// venue's current config using the composition index the line recorded.
+// Deliberately NOT read off the snapshot's stored label: that text was frozen
+// when the booking was made, so rebuilding it here means an old booking and a
+// new one are described the same way. Falls back to the stored label when the
+// composition no longer exists in the config.
+function bundleComposition(packageKey, lineKey, compositionIndex, storedLabel) {
+  const bundle = findPackage(packageKey)?.bundles?.find((b) => b.key === lineKey);
+  const composition = bundle?.compositions?.[compositionIndex];
+  if (!composition) return storedLabel ?? null;
+  return Object.entries(composition)
+    .map(([tierKey, n]) => `${n} ${tierNoun(ticketName(packageKey, tierKey), n)}`)
+    .join(' + ');
 }
 
 // Audit actions are snake_case event names. Spell them out; anything not
@@ -810,7 +861,7 @@ const views = {
     show(
       el('div', { class: 'greet' },
         el('h1', { text: myName() ? `${greeting()}, ${myName()}` : greeting() }),
-        el('p', { text: `${dayLabel(d.today, { weekday: 'long', day: 'numeric', month: 'long' })}. ${todayLine(d, cap)}` })),
+        el('p', { text: `${dayLabel(d.today, { long: true })}. ${todayLine(d, cap)}` })),
 
       el('div', { class: 'figures' },
         figureBox({
@@ -974,7 +1025,7 @@ const views = {
     const sortBy = (col) => { const asc = q.get('sort') === col && q.get('dir') !== 'asc'; q.set('sort', col); q.set('dir', asc ? 'asc' : 'desc'); go(); };
     show(filters, table([
       { label: 'Ref', sort: 'ref', render: (r) => el('a', { href: '#', text: r.ref, onclick: (e) => { e.preventDefault(); openBookingPanel(r.id); } }) },
-      { label: 'When', sort: 'local_date', render: (r) => `${dayLabel(r.local_date)} ${hhmm(r.local_start)}` },
+      { label: 'When', sort: 'local_date', render: (r) => whenLabel(r.local_date, r.local_start) },
       { label: 'Package', render: (r) => packageName(r.package_key) },
       // The tag rides with the money, so an unconfirmed figure is never read
       // as a real one — in a list, a panel or a report.
@@ -1150,8 +1201,8 @@ const views = {
             (v) => { state.tickets[t.key] = v; },
           )),
           ...(pkg.bundles ?? []).flatMap((b) => b.compositions.map((comp, i) => stepper(
-            b.name,
-            `${money(b.price_cents)} · ${Object.entries(comp).map(([k, n]) => `${n} ${ticketName(state.packageKey, k).toLowerCase()}`).join(' + ')}`,
+            `${b.name}: ${Object.entries(comp).map(([k, n]) => `${n} ${tierNoun(ticketName(state.packageKey, k), n)}`).join(' + ')}`,
+            money(b.price_cents),
             () => state.bundles[`${b.key}:${i}`] ?? 0,
             (v) => { state.bundles[`${b.key}:${i}`] = v; },
           ))),
@@ -1320,7 +1371,7 @@ const views = {
         el('button', { type: 'button', class: 'sm', text: 'Print run sheet', onclick: () => window.print() })),
       // The desk works this with a phone in one hand: who is coming, how to
       // reach them, and whether they are already here.
-      el('div', { class: 'stackblock runsheet' }, head('Run sheet', dayLabel(date, { weekday: 'long', day: 'numeric', month: 'long' })),
+      el('div', { class: 'stackblock runsheet' }, head('Run sheet', dayLabel(date, { long: true })),
         table([
           { label: 'Time', render: (r) => hhmm(r.local_start) }, { label: 'Ref', key: 'ref' },
           { label: 'Name', key: 'customer_name' },
@@ -1336,7 +1387,7 @@ const views = {
         fp.malformed_bookings?.length ? el('p', { class: 'err', text: `Missing required food choice: ${fp.malformed_bookings.map((m) => m.ref).join(', ')}` }) : null)) : null,
       el('div', { class: 'stackblock' }, el('div', {}, head('Revenue', 'month to date'),
         table([
-          { label: 'Day', key: 'period' }, { label: 'Package', render: (r) => packageName(r.package_key) },
+          { label: 'Day', render: (r) => dayLabel(r.period) }, { label: 'Package', render: (r) => packageName(r.package_key) },
           { label: 'Bookings', key: 'booking_count', num: true },
           { label: 'Total', render: (r) => [money(r.total_cents), placeholderTag(r.package_key)], num: true },
           { label: 'Paid', render: (r) => money(r.paid_cents), num: true },
@@ -1354,7 +1405,7 @@ const views = {
       el('form', { class: 'filters', onsubmit: (e) => { e.preventDefault(); location.hash = `#/audit?${new URLSearchParams([...new FormData(e.target)].filter(([, v]) => v))}`; } },
         f('actor_id', 'Actor'), f('entity', 'Entity'), f('from_date', 'From (ISO)'), f('to_date', 'To (ISO)'), el('button', { class: 'sm', text: 'Filter' })),
       table([
-        { label: 'When', render: (r) => new Date(r.at).toLocaleString() },
+        { label: 'When', render: (r) => stampLabel(r.at) },
         { label: 'Who', render: (r) => actorLabel(r) },
         { label: 'Action', render: (r) => auditLabel(r.action) },
         { label: 'Entity', render: (r) => `${r.entity} ${r.entity_id}` },
@@ -1385,7 +1436,7 @@ function mondayOf(dateStr) {
   return iso(d);
 }
 function calendarRange(view, date) {
-  if (view === 'day') return { from: date, to: date, days: [date], label: dayLabel(date, { weekday: 'long', day: 'numeric', month: 'long' }) };
+  if (view === 'day') return { from: date, to: date, days: [date], label: dayLabel(date, { long: true }) };
   if (view === 'week') {
     const from = mondayOf(date);
     const days = Array.from({ length: 7 }, (_, i) => addDays(from, i));
@@ -1472,10 +1523,19 @@ function timeGrid(range, bookings, blocks, view) {
       return { b, start, end: start + b.duration_min };
     });
     laneOut(items);
-    // Above three abreast a block is a sliver with "10:" and "6 g" in it, which
-    // tells nobody anything. Keep the first three and collapse the rest into a
-    // chip that opens the day, where there is room to read them.
-    const MAX_LANES = 3;
+    // Above a few abreast a block is a sliver with "10:" and "6 g" in it, which
+    // tells nobody anything. Keep the ones that still fit and collapse the rest
+    // into a chip that opens the day, where there is room to read them.
+    //
+    // How many fit depends on the column, not on a fixed number: a seven-column
+    // week on a laptop gives each day about 150px, and splitting that three ways
+    // leaves 50px — not enough for a time and a name. Measured from the real
+    // width rather than guessed from the viewport.
+    // The lane is not in the document yet, so its own width is still 0 —
+    // measure the column from the content area the grid is about to fill.
+    const AXIS_PX = 56;
+    const columnPx = Math.max(60, (($app.clientWidth || 900) - AXIS_PX) / Math.max(1, range.days.length));
+    const MAX_LANES = columnPx < 200 ? 2 : 3;
     const overflowByLane = new Map();
     for (const it of items) {
       const exclusive = findPackage(it.b.package_key)?.exclusive;
@@ -1615,7 +1675,7 @@ function askRangeAction(day, fromM, toM) {
   setKids(panel, [
     el('div', { class: 'panel__head' }, el('h2', { text: 'New for this time' }), el('div', { class: 'topbar__spacer' }),
       el('button', { class: 'ghost sm', text: '×', 'aria-label': 'Close', onclick: () => closePanel() })),
-    el('p', { class: 'dim', text: `${dayLabel(day, { weekday: 'long', day: 'numeric', month: 'long' })}, ${timeLabel(fromM)} to ${timeLabel(toM)}` }),
+    el('p', { class: 'dim', text: `${dayLabel(day, { long: true })}, ${timeLabel(fromM)} to ${timeLabel(toM)}` }),
     el('div', { class: 'actions' },
       el('a', { class: 'btn primary', href: `#/new?date=${day}&start=${timeLabel(fromM)}`, text: 'Add a booking', onclick: () => closePanel() }),
       el('a', { class: 'btn', href: `#/blocks?from=${local(fromM)}&to=${local(toM)}`, text: 'Close this time', onclick: () => closePanel() })),

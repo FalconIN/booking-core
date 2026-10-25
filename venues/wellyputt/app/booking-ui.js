@@ -28,6 +28,22 @@ const el = (tag, attrs = {}, ...kids) => {
 };
 const announce = (t) => { $('#live').textContent = t; };
 
+// ---- dates ---------------------------------------------------------------
+// One way of writing a date: "Mon 9 Nov, 12:30". A booking's local_date and
+// local_start are already the venue's own wall clock, so this only formats
+// them — and deliberately does NOT hand the string to `new Date()`, which
+// would read it as UTC and shift the day for anyone east or west of the venue.
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function dayLabel(localDate) {
+  if (!localDate) return '';
+  const [y, m, d] = String(localDate).split('-').map(Number);
+  if (!y || !m || !d) return String(localDate);
+  return `${WEEKDAYS[new Date(y, m - 1, d).getDay()]} ${d} ${MONTHS[m - 1]}`;
+}
+const hhmm = (t) => String(t ?? '').slice(0, 5);
+const whenLabel = (date, start) => (date ? (start ? `${dayLabel(date)}, ${hhmm(start)}` : dayLabel(date)) : '');
+
 // ---- the golf marks -----------------------------------------------------
 // Three small SVGs, built as nodes like everything else (the venue's static
 // rule forbids turning data into markup). They are the whole of the theme:
@@ -112,6 +128,68 @@ const stepsFor = (s) => {
   return STEPS.filter((st) => (st.id === 'extras' ? (pkgOf(s).addons?.length ?? 0) > 0 : true));
 };
 
+// ---- ticket wording ------------------------------------------------------
+// A tier as a plain noun: "Kid (under 16)" is the price-list name, but inside
+// a sentence about who is playing it should read "2 kids".
+function tierNoun(name, count) {
+  const base = String(name ?? '').replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase();
+  return count === 1 ? base : `${base}s`;
+}
+// "2 adults + 2 kids" — what the bundle is made of, in words.
+function compositionWords(pkg, composition) {
+  return Object.entries(composition)
+    .map(([tierKey, n]) => `${n} ${tierNoun(pkg.pricing.tiers.find((t) => t.key === tierKey)?.name ?? tierKey, n)}`)
+    .join(' + ');
+}
+// What those same tickets would cost bought one at a time. A bundle is only
+// worth suggesting when it beats this.
+function compositionCost(pkg, composition) {
+  return Object.entries(composition).reduce((sum, [tierKey, n]) => {
+    const tier = pkg.pricing.tiers.find((t) => t.key === tierKey);
+    return sum + (tier ? tier.price_cents * n : 0);
+  }, 0);
+}
+
+// The best swap available right now: a bundle whose composition the chosen
+// single tickets already cover, which costs less than those tickets do
+// separately. Returns the biggest saving, or null when there is nothing to
+// gain — a venue whose bundles are not actually cheaper never sees this.
+function bestBundleSwap(pkg, selection) {
+  const singles = new Map();
+  for (const t of selection.tickets) singles.set(t.tier_key, (singles.get(t.tier_key) ?? 0) + t.quantity);
+
+  let best = null;
+  for (const bundle of pkg.pricing.bundles ?? []) {
+    bundle.compositions.forEach((composition, compositionIndex) => {
+      const covered = Object.entries(composition).every(([tierKey, n]) => (singles.get(tierKey) ?? 0) >= n);
+      if (!covered) return;
+      const saveCents = compositionCost(pkg, composition) - bundle.price_cents;
+      if (saveCents <= 0) return;
+      if (!best || saveCents > best.saveCents) best = { bundle, composition, compositionIndex, saveCents };
+    });
+  }
+  return best;
+}
+
+// Take the bundle's tickets out of the singles and put one bundle in. The
+// headcount is unchanged by construction, so nothing else has to move.
+function applyBundleSwap(selection, swap) {
+  const tickets = selection.tickets
+    .map((t) => {
+      const take = swap.composition[t.tier_key] ?? 0;
+      return take ? { ...t, quantity: t.quantity - take } : t;
+    })
+    .filter((t) => t.quantity > 0);
+
+  const bundles = [...selection.bundles];
+  const at = bundles.findIndex((b) => b.bundle_key === swap.bundle.key && (b.composition_index ?? 0) === swap.compositionIndex);
+  if (at >= 0) bundles[at] = { ...bundles[at], quantity: bundles[at].quantity + 1 };
+  else bundles.push({ bundle_key: swap.bundle.key, composition_index: swap.compositionIndex, quantity: 1 });
+
+  flow.setTickets({ tickets, bundles });
+  announce(`Switched to ${swap.bundle.name}, saving ${money(swap.saveCents)}`);
+}
+
 // A short human blurb per package, from facts the venue publishes.
 const BLURB = {
   round: 'Walk the course, 60–90 min',
@@ -147,7 +225,7 @@ function puttTrack(s, { sunk = false } = {}) {
       return el('button', {
         class: cls, type: 'button',
         'aria-label': `Back to hole ${i + 1}: ${d.short}`,
-        onclick: () => { ui.open = d.id; render(); },
+        onclick: () => openStep(d.id),
       }, flagSvg());
     }
     return el('span', { class: cls, 'aria-hidden': 'true' }, flagSvg());
@@ -157,8 +235,11 @@ function puttTrack(s, { sunk = false } = {}) {
   const cup = sunk ? el('span', { class: 'putt__cup', style: `left:${atOf(lastIndex)}` }) : null;
 
   return el('div', { class: `putt${sunk ? ' putt--sunk' : ''}` },
+    // The total only appears once it is settled. Until a package is chosen we
+    // do not know whether this round has an extras hole, and a count that
+    // changes from 5 to 4 underneath someone mid-flow is worse than no count.
     el('p', { class: 'putt__label' },
-      el('b', { text: `Hole ${atIndex + 1}` }), ` of ${defs.length}`),
+      el('b', { text: `Hole ${atIndex + 1}` }), pkgOf(s) ? ` of ${defs.length}` : ''),
     el('div', { class: 'putt__track' },
       el('span', { class: 'putt__line' }),
       el('span', { class: 'putt__line-done', style: `width:${fracOf(atIndex) === 0 ? '0px' : `calc(${fracOf(atIndex)} * (100% - ${FLAG_W}px))`}` }),
@@ -179,7 +260,7 @@ function stepShell(s, def, body, summaryText) {
       'div',
       { class: 'gift-step__summary' },
       el('span', { text: summaryText ?? '' }),
-      el('button', { class: 'change', type: 'button', onclick: () => { ui.open = def.id; render(); } }, 'Change')
+      el('button', { class: 'change', type: 'button', onclick: () => openStep(def.id) }, 'Change')
     ),
     el('div', { class: 'gift-step__body' }, body)
   );
@@ -190,12 +271,36 @@ function continueBtn(label, enabled, onClick) {
   return el('button', { class: 'btn btn--primary mt-m', type: 'button', disabled: !enabled, onclick: onClick }, label);
 }
 
+// Opening a step moves it somewhere else on the page: the one you just
+// finished collapses to a single line above it. Without putting the new step
+// back under the header you are left looking at wherever the old Continue
+// button used to be — on a phone that is often the footer. Only ever called
+// on a deliberate step change, never on a re-render, so it cannot fight
+// someone scrolling or typing.
+function revealOpenStep() {
+  requestAnimationFrame(() => {
+    const open = $('.gift-step.is-open') ?? $('#confirm:not(.hidden)');
+    if (!open) return;
+    const headerH = Number.parseInt(getComputedStyle(document.documentElement).getPropertyValue('--header-h'), 10) || 72;
+    const top = open.getBoundingClientRect().top + window.scrollY - headerH - 14;
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: Math.max(0, top), behavior: still ? 'auto' : 'smooth' });
+  });
+}
+
+function openStep(id) {
+  ui.open = id;
+  render();
+  revealOpenStep();
+}
+
 function advance(s, from) {
   ui.done.add(from);
   const order = stepsFor(s).map((x) => x.id);
   const next = order[order.indexOf(from) + 1];
   ui.open = next ?? from;
   render();
+  revealOpenStep();
 }
 
 // -- step 1: what ---------------------------------------------------------
@@ -268,15 +373,12 @@ function stepWho(s, def) {
     }
     for (const bundle of pkg.pricing.bundles ?? []) {
       bundle.compositions.forEach((composition, ci) => {
-        const parts = Object.entries(composition)
-          .map(([tk, n]) => `${n} × ${pkg.pricing.tiers.find((t) => t.key === tk)?.name ?? tk}`)
-          .join(' + ');
         const q = bundleQty(bundle.key, ci);
         const perBundle = Object.values(composition).reduce((a, b) => a + b, 0);
         body.push(
           ticketRow(s, {
             key: `${bundle.key}-${ci}`,
-            label: `${bundle.name} (${parts})`,
+            label: `${bundle.name}: ${compositionWords(pkg, composition)}`,
             price: bundle.price_cents,
             qty: q,
             max: q + Math.floor(room / perBundle),
@@ -284,6 +386,23 @@ function stepWho(s, def) {
           })
         );
       });
+    }
+
+    // If what they have picked already contains a bundle, and that bundle is
+    // cheaper than the same tickets bought one at a time, say so and offer to
+    // make the swap. Nobody should pay more because they did not spot the
+    // Family Pass. Entirely driven by the config: any bundle that beats its
+    // own parts qualifies, for any venue.
+    const saving = bestBundleSwap(pkg, sel);
+    if (saving) {
+      body.push(el('div', { class: 'swap' },
+        el('div', {},
+          el('b', { text: `Switch to ${saving.bundle.name}, save ${money(saving.saveCents)}` }),
+          el('span', { class: 'swap__sub', text: `Same ${compositionWords(pkg, saving.composition)} — the pass is cheaper than the tickets separately.` })),
+        el('button', {
+          class: 'btn btn--primary btn--sm', type: 'button',
+          onclick: () => applyBundleSwap(sel, saving),
+        }, 'Switch')));
     }
 
     body.push(el('p', { class: 'muted mt-s', style: 'font-size:0.86rem', text: `${derived.total} player${derived.total === 1 ? '' : 's'} · max ${pkg.guests.max} per online booking` }));
@@ -354,10 +473,10 @@ function stepWhen(s, def) {
         el('button', {
           class: `slot ${sel ? 'is-sel' : ''}${tight ? ' slot--tight' : ''}`,
           type: 'button',
-          'aria-label': tight ? `${slot.local_start} — only ${slot.remaining} places left` : slot.local_start,
+          'aria-label': tight ? `${hhmm(slot.local_start)} — only ${slot.remaining} places left` : hhmm(slot.local_start),
           onclick: () => { flow.selectSlot(slot.local_start); render(); },
         },
-          el('span', { text: slot.local_start }),
+          el('span', { text: hhmm(slot.local_start) }),
           tight ? el('span', { class: 'slot__flag' }, flagSvg(10, 13)) : null)
       );
     }
@@ -370,7 +489,7 @@ function stepWhen(s, def) {
   if (s.errors.local_start) body.push(el('p', { class: 'notice', style: 'border-color:var(--lime)' }, s.errors.local_start));
   body.push(continueBtn('Continue', Boolean(s.selection.local_start), () => advance(s, 'when')));
 
-  const when = s.selection.local_date && s.selection.local_start ? `${s.selection.local_date} at ${s.selection.local_start}` : '';
+  const when = whenLabel(s.selection.local_date, s.selection.local_start);
   return stepShell(s, def, body, when);
 }
 
@@ -515,6 +634,7 @@ async function takeHold() {
   await flow.refreshQuote();
   await flow.startPayment();
   render();
+  revealOpenStep(); // the payment step replaces the form; show it
 }
 
 function payView(s) {
@@ -525,7 +645,7 @@ function payView(s) {
   }
   if (s.expired) {
     body.push(el('p', { class: 'callout' }, el('div', {}, 'Your hold expired. Nothing was charged.')));
-    body.push(el('button', { class: 'btn btn--primary mt-m', type: 'button', onclick: async () => { await flow.restart({ keepSelection: true }); ui.open = 'when'; render(); } }, 'Start again'));
+    body.push(el('button', { class: 'btn btn--primary mt-m', type: 'button', onclick: async () => { await flow.restart({ keepSelection: true }); openStep('when'); } }, 'Start again'));
     return body;
   }
   body.push(el('p', { class: 'muted mt-s', text: `Amount due now: ${money(s.payment?.amount_cents ?? s.quote?.charge_now_cents ?? 0)}` }));
@@ -541,7 +661,7 @@ function payView(s) {
     body.push(el('div', { id: 'payment-element', class: 'mt-s' }));
     body.push(el('div', { class: 'notice mt-s' }, 'Card payment has not been exercised against a live processor yet.'));
   }
-  body.push(el('button', { class: 'btn btn--ghost btn--sm mt-s', type: 'button', onclick: async () => { await flow.abandon(); ui.open = 'when'; render(); } }, 'Release my slot'));
+  body.push(el('button', { class: 'btn btn--ghost btn--sm mt-s', type: 'button', onclick: async () => { await flow.abandon(); openStep('when'); } }, 'Release my slot'));
   if (s.error) body.push(el('p', { class: 'notice', style: 'border-color:var(--lime)' }, s.error.message));
   return body;
 }
@@ -553,6 +673,7 @@ async function demoPay() {
     const id = flow.getState().hold.booking.id;
     await client.request('POST', '/dev/simulate-payment', { body: { booking_id: id } });
     await flow.completePayment();
+    revealOpenStep(); // and the confirmation replaces that
   } catch (err) {
     announce(err.message ?? 'Payment could not be completed');
   } finally {
@@ -566,7 +687,7 @@ function summaryView(s) {
   const pkg = pkgOf(s);
   const d = flow.derivedGuests();
   const who = pkg && isTicketed(pkg) ? (d.total ? `${d.total} player${d.total === 1 ? '' : 's'}` : 'Not set') : s.selection.package_key ? `${s.selection.guests.adults + s.selection.guests.children} players` : 'Not set';
-  const when = s.selection.local_date ? `${s.selection.local_date}${s.selection.local_start ? ` at ${s.selection.local_start}` : ''}` : 'Not set';
+  const when = s.selection.local_date ? whenLabel(s.selection.local_date, s.selection.local_start) : 'Not set';
   const extras = s.selection.addons.map((a) => s.config?.addons?.find((x) => x.key === a.addon_key)?.name).filter(Boolean);
   const total = s.quote?.total_cents ?? 0;
 
@@ -585,7 +706,10 @@ function summaryView(s) {
       el('dd', { class: 'val' }, value, amount != null && placeholder ? el('span', { class: 'ph-tag', text: 'Placeholder' }) : null),
       amount != null ? el('dd', { class: 'amt', text: money(amount) }) : null));
   };
-  row('Round', pkg?.name ?? 'Not chosen yet', pkg && ticketTotal ? ticketTotal : null, !pkg);
+  // The round's name only. Its price is the card total at the foot, and
+  // printing it twice invited the two numbers to disagree the moment an
+  // add-on appeared.
+  row('Round', pkg?.name ?? 'Not chosen yet', null, !pkg);
   row('Players', who, null, who === 'Not set');
   row('Tee time', when, null, when === 'Not set');
   if (extras.length || (pkg?.addons?.length ?? 0) > 0) {
@@ -621,7 +745,7 @@ function confirmedView(s) {
   const dl = el('dl');
   const row = (k, v) => { dl.append(el('dt', { text: k }), el('dd', { text: v })); };
   row('Reference', b.ref);
-  row('When', `${b.local_date} at ${b.local_start}`);
+  row('When', whenLabel(b.local_date, b.local_start));
   row('Players', String(b.guests.total));
   row('Paid', money(b.paid_cents));
   return [
@@ -742,7 +866,7 @@ async function boot() {
 
   flow.on('state', render);
   flow.on('announce', announce);
-  flow.on('slot-unavailable', () => { ui.open = 'when'; });
+  flow.on('slot-unavailable', () => { ui.open = 'when'; revealOpenStep(); });
   flow.on('expired', () => announce('Your hold has expired.'));
 
   await flow.init();

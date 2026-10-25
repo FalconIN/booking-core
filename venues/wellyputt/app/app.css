@@ -361,3 +361,15 @@ button.putt__flag:hover { color: var(--lime-bright); }
 .peek__video {
   width: 100%; border-radius: var(--radius); display: block;
 }
+
+/* A saving the customer has not spotted. Stated plainly with the amount, and
+   one tap away — not a badge that only hints there is a better price. */
+.swap {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 14px; flex-wrap: wrap;
+  margin-top: 14px; padding: 12px 14px;
+  border: 1px solid var(--lime); border-radius: var(--radius);
+  background: rgba(141, 198, 63, 0.08);
+}
+.swap b { display: block; font-weight: 600; }
+.swap__sub { display: block; margin-top: 2px; font-size: 0.84rem; color: var(--muted); }
