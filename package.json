@@ -35,5 +35,8 @@
   },
   "devDependencies": {
     "playwright": "^1.49.1"
+  },
+  "optionalDependencies": {
+    "booking-core": "github:FalconIN/booking-core#ab60ecbb418c48f415b3b27a43e568b753dff5ab"
   }
 }
