@@ -1,0 +1,403 @@
+{
+  "venue": {
+    "slug": "wellyputt",
+    "name": "WellyPutt Mini Golf",
+    "timezone": "Pacific/Auckland",
+    "currency": "NZD",
+    "locale": "en-NZ",
+    "domains": [
+      "wellyputt.co.nz"
+    ],
+    "contact": {
+      "email": "hello@wellyputt.co.nz",
+      "phone": "0210 8100 567"
+    }
+  },
+  "tax": {
+    "gst_registered": true,
+    "rate": 0.15,
+    "prices_include_tax": true,
+    "number": "TODO"
+  },
+  "resources": [
+    {
+      "key": "course",
+      "name": "The Course",
+      "kind": "space",
+      "capacity": 40,
+      "exclusive": false
+    }
+  ],
+  "packages": [
+    {
+      "key": "round",
+      "name": "A Round",
+      "pricing": {
+        "model": "ticket_tiers",
+        "tiers": [
+          {
+            "key": "adult",
+            "name": "Adult",
+            "price_cents": 2400,
+            "counts_as": "adult"
+          },
+          {
+            "key": "concession",
+            "name": "Concession",
+            "price_cents": 2000,
+            "counts_as": "adult"
+          },
+          {
+            "key": "kid",
+            "name": "Kid (under 16)",
+            "price_cents": 1800,
+            "counts_as": "child"
+          }
+        ],
+        "bundles": [
+          {
+            "key": "family_pass",
+            "name": "Family Pass",
+            "price_cents": 6600,
+            "compositions": [
+              {
+                "adult": 2,
+                "kid": 2
+              },
+              {
+                "adult": 1,
+                "kid": 3
+              }
+            ]
+          }
+        ]
+      },
+      "guests": {
+        "min": 1,
+        "max": 15,
+        "children_input": "stepper"
+      },
+      "duration_min": 90,
+      "buffer_before_min": 0,
+      "buffer_after_min": 0,
+      "consumes": [
+        {
+          "resource": "course",
+          "units": "per_guest"
+        }
+      ],
+      "availability": {
+        "days": [
+          "mon",
+          "thu",
+          "fri",
+          "sat",
+          "sun"
+        ],
+        "windows": [
+          {
+            "from": "10:00",
+            "to": "20:00"
+          }
+        ],
+        "slot_interval_min": 15,
+        "lead_time_hours": 0,
+        "max_advance_days": 180,
+        "overrides": [
+          {
+            "days": [
+              "mon"
+            ],
+            "windows": [
+              {
+                "from": "10:00",
+                "to": "18:00"
+              }
+            ],
+            "slot_interval_min": 15
+          },
+          {
+            "days": [
+              "mon",
+              "tue"
+            ],
+            "season": "peak-PLACEHOLDER",
+            "from": "2026-12-20",
+            "to": "2027-02-01",
+            "windows": [
+              {
+                "from": "10:00",
+                "to": "18:00"
+              }
+            ],
+            "slot_interval_min": 15
+          },
+          {
+            "days": [
+              "wed",
+              "thu",
+              "fri",
+              "sat",
+              "sun"
+            ],
+            "season": "peak-PLACEHOLDER",
+            "from": "2026-12-20",
+            "to": "2027-02-01",
+            "windows": [
+              {
+                "from": "10:00",
+                "to": "20:00"
+              }
+            ],
+            "slot_interval_min": 15
+          }
+        ]
+      },
+      "requires_food_choice": false,
+      "addons": []
+    },
+    {
+      "key": "birthday",
+      "name": "Birthday Party",
+      "pricing": {
+        "model": "flat",
+        "flat_cents": 9900
+      },
+      "guests": {
+        "min": 6,
+        "max": 30,
+        "children_input": "stepper"
+      },
+      "duration_min": 120,
+      "buffer_before_min": 0,
+      "buffer_after_min": 15,
+      "consumes": [
+        {
+          "resource": "course",
+          "units": "per_guest"
+        }
+      ],
+      "availability": {
+        "days": [
+          "mon",
+          "thu",
+          "fri",
+          "sat",
+          "sun"
+        ],
+        "windows": [
+          {
+            "from": "10:00",
+            "to": "18:00"
+          }
+        ],
+        "slot_interval_min": 30,
+        "lead_time_hours": 24,
+        "max_advance_days": 180
+      },
+      "requires_food_choice": false,
+      "addons": [
+        "reserved_table",
+        "drinks_package"
+      ],
+      "deposit": {
+        "percent": 25,
+        "non_refundable": true
+      },
+      "price_placeholder": true
+    },
+    {
+      "key": "company_outing",
+      "name": "Company Outing",
+      "pricing": {
+        "model": "flat",
+        "flat_cents": 9900
+      },
+      "guests": {
+        "min": 5,
+        "max": 50,
+        "children_input": "stepper"
+      },
+      "duration_min": 120,
+      "buffer_before_min": 0,
+      "buffer_after_min": 15,
+      "consumes": [
+        {
+          "resource": "course",
+          "units": "per_guest"
+        }
+      ],
+      "availability": {
+        "days": [
+          "mon",
+          "thu",
+          "fri",
+          "sat",
+          "sun"
+        ],
+        "windows": [
+          {
+            "from": "10:00",
+            "to": "18:00"
+          }
+        ],
+        "slot_interval_min": 30,
+        "lead_time_hours": 24,
+        "max_advance_days": 180
+      },
+      "requires_food_choice": false,
+      "addons": [
+        "reserved_table",
+        "drinks_package"
+      ],
+      "deposit": {
+        "percent": 25,
+        "non_refundable": true
+      },
+      "price_placeholder": true
+    },
+    {
+      "key": "private_session",
+      "name": "Private Session",
+      "pricing": {
+        "model": "flat",
+        "flat_cents": 9900
+      },
+      "guests": {
+        "min": 25,
+        "max": 100,
+        "children_input": "stepper"
+      },
+      "duration_min": 150,
+      "buffer_before_min": 15,
+      "buffer_after_min": 15,
+      "consumes": [
+        {
+          "resource": "*",
+          "units": "all"
+        }
+      ],
+      "availability": {
+        "days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu",
+          "fri",
+          "sat",
+          "sun"
+        ],
+        "windows": [
+          {
+            "from": "10:00",
+            "to": "20:00"
+          }
+        ],
+        "slot_interval_min": 30,
+        "lead_time_hours": 24,
+        "max_advance_days": 365
+      },
+      "requires_food_choice": false,
+      "addons": [
+        "reserved_table",
+        "drinks_package"
+      ],
+      "deposit": {
+        "percent": 25,
+        "non_refundable": true
+      },
+      "price_placeholder": true
+    }
+  ],
+  "addons": [
+    {
+      "key": "reserved_table",
+      "name": "Reserved Table",
+      "unit_price_cents": 100,
+      "charge_at": "checkout",
+      "selection": "single",
+      "variants": [
+        {
+          "key": "standard",
+          "name": "Reserved table",
+          "price_delta_cents": 0,
+          "dietary": []
+        }
+      ]
+    },
+    {
+      "key": "drinks_package",
+      "name": "Temperance Bar Drinks Package",
+      "unit_price_cents": 100,
+      "charge_at": "checkout",
+      "selection": "single",
+      "variants": [
+        {
+          "key": "standard",
+          "name": "Drinks package",
+          "price_delta_cents": 0,
+          "dietary": []
+        }
+      ]
+    }
+  ],
+  "payments": {
+    "options": [
+      "full",
+      "deposit"
+    ],
+    "hold_minutes": 15,
+    "processing_extension_minutes": 10
+  },
+  "policies": {
+    "customer_edit_cutoff_hours": 48,
+    "max_concurrent_holds_per_customer": 3,
+    "refund": [
+      {
+        "hours_before": 48,
+        "percent": 100
+      },
+      {
+        "hours_before": 0,
+        "percent": 0
+      }
+    ]
+  },
+  "notifications": {
+    "sms": {
+      "enabled": false
+    },
+    "email": {
+      "enabled": true
+    },
+    "reminder_hours_before": [
+      24
+    ],
+    "templates": "TODO"
+  },
+  "branding": {
+    "accent_color": "#8dc63f"
+  },
+  "todo": [
+    "CAPACITY: resources.course.capacity is a 40-player placeholder (Kenan, 2026-10-25). TODO(verify) the real number of concurrent players per 15-minute slot.",
+    "GST: prices are GST-inclusive and gst_registered is true, but the GST number is not published. TODO(verify) tax.number.",
+    "PRIVATE SESSION MINIMUM: set to 25 from the FAQ ('ideally teams of 25+'), but /groups says '40+ players'. The live site contradicts itself. TODO(verify).",
+    "MINIMUM AGE: the FAQ's 'years 6 and up' means age 6 (Kenan's clarification); the about page says 'ages 8 and up'. Not a config field, but TODO(verify) before any site copy states an age.",
+    "GROUP PRICES: birthday, company_outing and private_session are all flat $99.00 DEMO PLACEHOLDERS, deliberately fake so no one mistakes them for real prices. TODO(verify) every group price.",
+    "GROUP GUEST LIMITS: birthday 6-30, company_outing 5-50, private_session 25-100 are placeholders. Only 'groups of 6 or more must confirm numbers' and the 5/50 company wording are published. TODO(verify).",
+    "GROUP DURATIONS: birthday 120min, company 120min, private 150min are placeholders. Only a round's 60-90min is published. TODO(verify).",
+    "ADDON PRICES: reserved_table and drinks_package are $1.00 DEMO PLACEHOLDERS (the approved mock shows 'Price TBC'). TODO(verify) both.",
+    "DEPOSITS: group packages take a 25% non-refundable deposit. The 25% is a DEMO PLACEHOLDER. TODO(verify) the real deposit for each group type, and whether it is a percentage or a fixed amount.",
+    "SEASONAL HOURS: peak hours (Mon-Tue 10-18, Wed-Sun 10-20) are configured as a date-ranged season on the round package. The RANGE 2026-12-20 to 2027-02-01 is a PLACEHOLDER. TODO(verify) the real NZ school-holiday and Christmas ranges, and re-add them each year.",
+    "TUE/WED: closed for rounds in term time, which is why 'round' omits tue and wed. private_session keeps all seven days because the FAQ says closed days can be booked for private sessions by arrangement.",
+    "REFUND SCHEDULE: encoded as 100% before 48h / 0% after, per the published policy. The published policy is a binary, not a percentage ladder, and carries a minimum $5 processing fee that this schedule cannot express. TODO(verify).",
+    "NOV/DEC: large, corporate and private bookings need 7 days' notice instead of 48 hours, and groups of 6+ must pay in full. Not expressible as a single refund schedule. TODO(verify) how to handle.",
+    "NOTIFICATIONS: templates are TODO so the generic non-branded fallback copy is used. TODO(verify) confirmation and reminder copy in WellyPutt's own voice.",
+    "STAFF NOTIFICATIONS: TODO(verify) recipient. Must not be wired to a real inbox without Kenan's say.",
+    "STRIPE: TODO(verify) the venue's own Stripe account details.",
+    "DOMAIN: TODO(verify) the cutover date from the existing wellyputt.co.nz site.",
+    "GUEST CHECKOUT: Kenan wants guest checkout plus a magic link for rounds. Core cannot do this without an auth change; see BRIEF.md section 8.4. NOT built, awaiting approval.",
+    "ACCESSIBILITY: there is no wheelchair access (level 1, no lift). The site must say so before payment, not only in the FAQ.",
+    "LATE ARRIVAL: arrivals 15+ minutes late may lose the booking at capacity with no refund. Operational rule, not a config field."
+  ]
+}

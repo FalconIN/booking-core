@@ -79,15 +79,36 @@ export async function createServer(rawEnv = process.env) {
   app.use(express.json({ limit: '100kb' }));
 
   // Admin SPA assets are static and carry no data; every byte of data they
-  // show comes from /api/admin/* which is staff/admin-authenticated.
-  // Customer flow (shared, themed), the venue's own theme + site, and shared
-  // UI helpers. All static; the active venue is fixed by VENUE_SLUG.
+  // show comes from /api/v1/admin/* which is staff/admin-authenticated.
+  // Static files. Core ships ONLY the headless client (core/web/client.js,
+  // flow.js, countdown.js) at /core-web and the shared admin at /admin. A venue's
+  // own frontend is not part of core: if venues/<slug>/ has `site/` (served at /),
+  // `app/` (at /app) or `theme/` (at /theme) they are served for convenience, but
+  // a venue may equally host its frontend on any other domain (CORS allowlist from
+  // venue.domains). The examples folder is served outside production only.
   const webDir = (...p) => fileURLToPath(new URL(`./web/${p.join('/')}`, import.meta.url));
   const venueDir = (...p) => fileURLToPath(new URL(`../venues/${env.VENUE_SLUG}/${p.join('/')}`, import.meta.url));
-  app.use('/app', express.static(webDir('app'), { index: 'index.html' }));
-  app.use('/core-web', express.static(webDir('.')));
+  app.use('/core-web', express.static(webDir('.'), { index: false }));
+  if (env.NODE_ENV !== 'production') app.use('/examples', express.static(fileURLToPath(new URL('../examples', import.meta.url))));
+  app.use('/app', express.static(venueDir('app'), { index: 'index.html' }));
   app.use('/theme', express.static(venueDir('theme')));
   app.use('/', express.static(venueDir('site'), { index: 'index.html' }));
+  // The venue's brand tokens as a stylesheet, so the admin is already the
+  // venue's colour on first paint. Without it the sign-in screen renders in
+  // core's default accent and then snaps to the venue's once /admin/config
+  // comes back, which reads as another product's login page. The values come
+  // from venue.json, so core still carries no venue specifics (hard rule 1);
+  // it needs no auth because a brand colour is not data.
+  app.get('/admin/brand.css', (req, res) => {
+    const b = venueConfig.branding ?? {};
+    const hex = /^#[0-9a-fA-F]{6}$/.test(b.accent_color ?? '') ? b.accent_color : null;
+    // The name rides along as a custom property so the sign-in screen can greet
+    // people by the venue before it is allowed to fetch anything. JSON escaping
+    // is enough here: a CSS string cannot break out of the quotes once the
+    // quotes and backslashes in it are escaped, and newlines are stripped.
+    const name = JSON.stringify(String(venueConfig.venue.name).replace(/[\r\n]/g, ' '));
+    res.type('text/css').send(`:root{${hex ? `--accent:${hex};` : ''}--venue-name:${name}}`);
+  });
   app.use('/admin', express.static(fileURLToPath(new URL('./web/admin', import.meta.url)), { index: 'index.html' }));
 
   const routerFactory = createRouterFactory({ pool, authAdapter, rateLimitTiers });
@@ -99,7 +120,7 @@ export async function createServer(rawEnv = process.env) {
   registerStripeWebhookRoute(routerFactory, { pool, ctx: paymentsCtx, adapter: paymentAdapter });
   registerTwilioStatusRoute(routerFactory, { pool, authToken: env.TWILIO_AUTH_TOKEN_FOR_CALLBACKS ?? env.TWILIO_AUTH_TOKEN });
   registerAdminRoutes(routerFactory, { pool, ctx: paymentsCtx, adapter: paymentAdapter });
-  registerCustomerBookingRoutes(routerFactory, { pool, ctx: paymentsCtx, adapter: paymentAdapter, botCheck: createBotCheck(env) });
+  registerCustomerBookingRoutes(routerFactory, { pool, ctx: paymentsCtx, adapter: paymentAdapter, botCheck: createBotCheck(env), rateLimitTiers });
   registerDevRoutes(routerFactory, { pool, ctx: paymentsCtx, adapter: paymentAdapter, nodeEnv: env.NODE_ENV });
   registerPublicRoutes(routerFactory, {
     pool,

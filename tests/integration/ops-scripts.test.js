@@ -9,7 +9,6 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { venueThemes, checkSameness } from '../../scripts/lib/theme-checks.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const fwd = (p) => p.replaceAll('\\', '/');
@@ -59,12 +58,9 @@ describe('venue scaffold', () => {
       assert.ok(existsSync(path.join(dest, 'scaffoldco', 'DESIGN.md')));
       assert.match(readFileSync(path.join(dest, 'scaffoldco', 'DESIGN.md'), 'utf8'), /THREE clearly different directions/);
 
-      // Scaffolding must never share another venue's identity: add it next to the real venues and run the sameness check.
-      const themes = venueThemes(root);
-      const scaffold = { slug: 'scaffoldco', tokens: themes[0].tokens, css: '', meta: JSON.parse(readFileSync(path.join(dest, 'scaffoldco', 'theme', 'theme.json'), 'utf8')) };
-      scaffold.tokens = { ...themes[0].tokens, '--font-display': '"Scaffold Display", serif', '--color-primary': '#0a7d34', '--color-bg': '#101010', '--color-accent': '#ffcc00' };
-      assert.deepEqual(checkSameness([...themes, scaffold]), []);
-      assert.match(scaffold.meta.concept, /^TODO\(design\)/);
+      // The scaffold ships no design at all: a venue's frontend is venue-owned
+      // and not part of core (D11.1), so there is no theme to accidentally share.
+      assert.ok(!existsSync(path.join(dest, 'scaffoldco', 'theme')));
 
       const again = spawnSync(process.execPath, [`${root}scripts/new-venue.mjs`, 'scaffoldco', '--name=Again'], { encoding: 'utf8', env });
       assert.equal(again.status, 1);

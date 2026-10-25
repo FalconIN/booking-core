@@ -1,10 +1,10 @@
 // Wonder World site: live packages + next-available from core, the play map,
 // the ball-pit trail (signature interaction), gallery lightbox, FAQ accordion,
 // scroll reveal, sticky mobile CTA. Every motion has a reduced-motion version.
-import { h } from '/core-web/ui/dom.js';
-import { revealOnScroll } from '/core-web/ui/reveal.js';
-import { skeleton } from '/core-web/ui/skeleton.js';
-import { lightbox } from '/core-web/ui/lightbox.js';
+import { h } from '/theme/ui/dom.js';
+import { revealOnScroll } from '/theme/ui/reveal.js';
+import { skeleton } from '/theme/ui/skeleton.js';
+import { lightbox } from '/theme/ui/lightbox.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const money = (c) => `$${(c / 100).toFixed(0) === (c / 100).toString() ? (c / 100).toFixed(0) : (c / 100).toFixed(2)}`;
@@ -63,9 +63,9 @@ map.replaceChildren(skeleton([6]));
 
 async function load() {
   const [cfg, pk, summary] = await Promise.all([
-    fetch('/api/public/config').then((r) => r.json()),
-    fetch('/api/public/packages').then((r) => r.json()),
-    fetch('/api/public/availability-summary').then((r) => r.json()).catch(() => ({ packages: [] })),
+    fetch('/api/v1/config').then((r) => r.json()),
+    fetch('/api/v1/packages').then((r) => r.json()),
+    fetch('/api/v1/availability-summary').then((r) => r.json()).catch(() => ({ packages: [] })),
   ]);
   document.getElementById('foot-name').textContent = cfg.venue.name;
   const nextFor = (key) => summary.packages.find((p) => p.packageKey === key)?.next;

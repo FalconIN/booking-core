@@ -42,13 +42,13 @@ test('timer-single-source: create, resume, GET and pay all return the identical 
   const ctx = { config, configHash: computeConfigHash(config), time: createTimeService(config.venue.timezone) };
   app = await startAdminApp({ pool, ctx });
   const headers = authHeaders(tokenFor({ role: 'customer', email: `t7-${Date.now()}@example.com` }));
-  const body = (key) => JSON.stringify({ packageKey: 'p', localDate: '2027-06-01', localStart: '10:00', guests: { adults: 2, children: 0 }, idempotencyKey: key });
+  const body = (key) => JSON.stringify({ package_key: 'p', local_date: '2027-06-01', local_start: '10:00', guests: { adults: 2, children: 0 }, customer: { name: 'Timer Test', phone: '021 555 0111' }, idempotency_key: key });
 
-  const created = await (await fetch(`${app.baseUrl}/api/bookings`, { method: 'POST', headers, body: body(`k1-${Date.now()}`) })).json();
+  const created = await (await fetch(`${app.baseUrl}/api/v1/bookings`, { method: 'POST', headers, body: body(`k1-${Date.now()}`) })).json();
   ids.push(created.booking.id);
-  const resumed = await (await fetch(`${app.baseUrl}/api/bookings`, { method: 'POST', headers, body: body(`k2-${Date.now()}`) })).json();
-  const fetched = await (await fetch(`${app.baseUrl}/api/bookings/${created.booking.id}`, { headers })).json();
-  const paid = await (await fetch(`${app.baseUrl}/api/bookings/${created.booking.id}/pay`, { method: 'POST', headers })).json();
+  const resumed = await (await fetch(`${app.baseUrl}/api/v1/bookings`, { method: 'POST', headers, body: body(`k2-${Date.now()}`) })).json();
+  const fetched = await (await fetch(`${app.baseUrl}/api/v1/bookings/${created.booking.id}`, { headers })).json();
+  const paid = await (await fetch(`${app.baseUrl}/api/v1/bookings/${created.booking.id}/pay`, { method: 'POST', headers })).json();
 
   assert.equal(resumed.resumed, true);
   const all = [created.expires_at, resumed.expires_at, fetched.expires_at, paid.expires_at];

@@ -2,6 +2,7 @@ import express from 'express';
 import { rateLimitMiddleware, checkRateLimit } from './middleware/rate-limit.js';
 import { authMiddleware } from './middleware/auth.js';
 import { validationMiddleware } from './middleware/validate.js';
+import { camelizeDeep, snakeizeDeep } from '../lib/case.js';
 
 const VALID_AUTH_TIERS = ['public', 'customer', 'staff', 'admin', 'signed-webhook'];
 
@@ -23,6 +24,20 @@ export function createRouterFactory({ pool, authAdapter, rateLimitTiers }) {
   // token guessing is throttled much harder than normal traffic (BUILD.md 10).
   const authFailureLimiter = async (req) => !(await checkRateLimit(pool, { bucket: `auth:${req.ip}`, ...rateLimitTiers.auth }));
 
+  // Every registered route, for the OpenAPI conformance test and tooling.
+  const routes = [];
+
+  // v1 wire format is snake_case. Input was validated as snake_case; handlers and
+  // modules use camelCase, so convert after validation. Responses are converted back.
+  const wireFormat = (req, res, next) => {
+    if (!req.path.startsWith('/api/v1/')) return next();
+    if (req.body && typeof req.body === 'object') req.body = camelizeDeep(req.body);
+    if (req.query && typeof req.query === 'object') req.query = camelizeDeep(req.query);
+    const json = res.json.bind(res);
+    res.json = (payload) => json(snakeizeDeep(payload));
+    next();
+  };
+
   function register(method) {
     return (path, options, handler) => {
       if (!options || typeof options !== 'object') {
@@ -32,6 +47,7 @@ export function createRouterFactory({ pool, authAdapter, rateLimitTiers }) {
         throw new Error(`Route ${method.toUpperCase()} ${path} must declare a valid auth tier: one of ${VALID_AUTH_TIERS.join(', ')}`);
       }
 
+      routes.push({ method: method.toUpperCase(), path, auth: options.auth });
       const tierName = options.rateLimitTier ?? defaultRateLimitTier(options.auth);
       const identify = options.rateLimitIdentify ?? ((req) => req.ip);
 
@@ -40,6 +56,7 @@ export function createRouterFactory({ pool, authAdapter, rateLimitTiers }) {
         rateLimitMiddleware(pool, rateLimitTiers, tierName, identify),
         authMiddleware(authAdapter, options.auth, { onFailure: authFailureLimiter }),
         validationMiddleware(options.schema),
+        wireFormat,
         wrapAsync(handler)
       );
     };
@@ -52,6 +69,7 @@ export function createRouterFactory({ pool, authAdapter, rateLimitTiers }) {
     put: register('put'),
     delete: register('delete'),
     expressRouter: router,
+    routes,
   };
 }
 

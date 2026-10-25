@@ -10,7 +10,7 @@ import { handleWebhookEvent } from '../../modules/payments/index.js';
 
 export function registerDevRoutes(router, { pool, ctx, adapter, nodeEnv }) {
   if (adapter.kind !== 'fake' || nodeEnv === 'production') return;
-  router.post('/api/dev/simulate-payment', { auth: 'customer', schema: { body: z.object({ bookingId: z.string().uuid() }).strict() } }, async (req, res) => {
+  router.post('/api/v1/dev/simulate-payment', { auth: 'customer', schema: { body: z.object({ booking_id: z.string().uuid() }).strict() } }, async (req, res) => {
     const { rows } = await pool.query(
       `SELECT b.id, p.provider_ref, p.amount_cents FROM bookings b
          JOIN customers c ON c.id = b.customer_id

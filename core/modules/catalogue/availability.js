@@ -11,26 +11,29 @@ function minutesSinceMidnight(hhmm) {
   return h * 60 + m;
 }
 
+const shapeOf = (o) => ({ windows: o.windows, explicit_slots: o.explicit_slots, slot_interval_min: o.slot_interval_min });
+
 // Resolves which availability shape applies to a given weekday: an
 // override whose `days` includes it takes precedence over the base rule
 // (BUILD.md 7: "per-day overrides, different slots on Friday/Saturday").
 // Returns null if the package isn't offered at all on that weekday.
-function effectiveRuleForWeekday(availability, weekday) {
-  const override = availability.overrides?.find((o) => o.days.includes(weekday));
-  if (override) {
-    return {
-      windows: override.windows,
-      explicit_slots: override.explicit_slots,
-      slot_interval_min: override.slot_interval_min,
-    };
+//
+// `localDate` ('YYYY-MM-DD') is optional and only matters when a venue uses
+// date-ranged (seasonal) overrides. Precedence, most specific first:
+//   1. an override whose date range contains localDate (a season)
+//   2. an override with no date range (a plain weekday rule)
+//   3. the base rule
+// so holiday hours win over term-time hours on the days they cover, and a
+// season can open a weekday the base rule never offers.
+function effectiveRuleForWeekday(availability, weekday, localDate = null) {
+  const forThisDay = (availability.overrides ?? []).filter((o) => o.days.includes(weekday));
+  if (localDate) {
+    const seasonal = forThisDay.find((o) => o.from && o.to && localDate >= o.from && localDate <= o.to);
+    if (seasonal) return shapeOf(seasonal);
   }
-  if (availability.days.includes(weekday)) {
-    return {
-      windows: availability.windows,
-      explicit_slots: availability.explicit_slots,
-      slot_interval_min: availability.slot_interval_min,
-    };
-  }
+  const plain = forThisDay.find((o) => !o.from && !o.to);
+  if (plain) return shapeOf(plain);
+  if (availability.days.includes(weekday)) return shapeOf(availability);
   return null;
 }
 
@@ -53,10 +56,14 @@ function isValidSlotStartForRule(rule, localStart, durationMin) {
 // given weekday, for building a calendar/slot picker. Does not apply
 // lead-time or max-advance — those are about "when is now", not "what
 // slots exist on this weekday in principle".
-export function listSlotsForWeekday(config, packageKey, weekday) {
+//
+// `localDate` is optional and only needed when the venue has seasonal
+// (date-ranged) overrides; without it they are ignored and the weekday rules
+// apply, exactly as before seasons existed.
+export function listSlotsForWeekday(config, packageKey, weekday, localDate = null) {
   const pkg = config.packages.find((p) => p.key === packageKey);
   if (!pkg) throw badRequest(`unknown package key "${packageKey}"`);
-  const rule = effectiveRuleForWeekday(pkg.availability, weekday);
+  const rule = effectiveRuleForWeekday(pkg.availability, weekday, localDate);
   if (!rule) return [];
 
   if (rule.explicit_slots) return [...rule.explicit_slots];
@@ -82,7 +89,7 @@ export function isSlotOfferable({ config, packageKey, localDate, localStart, tim
   if (!pkg) throw badRequest(`unknown package key "${packageKey}"`);
 
   const weekday = time.localWeekday(localDate);
-  const rule = effectiveRuleForWeekday(pkg.availability, weekday);
+  const rule = effectiveRuleForWeekday(pkg.availability, weekday, localDate);
   if (!rule) return false;
 
   if (!isValidSlotStartForRule(rule, localStart, pkg.duration_min)) return false;

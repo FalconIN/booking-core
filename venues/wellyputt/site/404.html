@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lost your ball? | WellyPutt Mini Golf</title>
+    <meta name="description" content="Page not found, but there's a hole to sink while you're here." />
+    <link rel="stylesheet" href="/theme/tokens.css" />
+    <link rel="stylesheet" href="/css/main.css" />
+  </head>
+  <body data-page="404">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header id="site-header"></header>
+
+    <main id="main">
+      <section class="section">
+        <div class="wrap">
+          <div class="putt" id="putt">
+            <p class="eyebrow">Error 404</p>
+            <h1 class="h-xl">Looks like you've lost your ball.</h1>
+            <p class="lead center" style="margin-inline:auto">While you're here: drag back from the ball to aim, release to putt. Sink it to find your way back.</p>
+            <canvas class="putt__stage" id="puttCanvas" width="680" height="420" aria-label="Mini putt game"></canvas>
+            <p class="putt__msg" id="puttMsg">Drag the ball to aim.</p>
+            <div class="flex-cta" style="justify-content:center">
+              <a class="btn btn--primary putt__win" href="the-course.html">Back to the course →</a>
+              <button class="btn btn--ghost btn--sm" id="puttReset">Reset ball</button>
+            </div>
+            <p class="muted mt-m"><a class="textlink" href="index.html">Or head home →</a></p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer id="site-footer"></footer>
+    <script src="js/data.js" defer></script>
+    <script src="js/chrome.js" defer></script>
+    <script src="js/putt404.js" defer></script>
+  </body>
+</html>
+

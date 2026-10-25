@@ -97,10 +97,23 @@ describe('venue config schema', () => {
     assert.throws(() => validateVenueConfig(cfg), /sorted/);
   });
 
-  test('rejects payments.options containing "deposit" (unbuilt in v1)', () => {
+  // Deposits were schema-reserved and refused at boot until they were built
+  // (DECISIONS D11.3). They are real now, but enabling the option without a
+  // package that takes one would quietly charge the full amount, so that
+  // combination is still refused.
+  test('rejects payments.options containing "deposit" when no package takes one', () => {
     const cfg = validConfig();
     cfg.payments.options = ['full', 'deposit'];
-    assert.throws(() => validateVenueConfig(cfg), /not implemented in v1/);
+    assert.throws(() => validateVenueConfig(cfg), /no package declares a deposit/);
+  });
+
+  test('accepts "deposit" once a package declares one', () => {
+    const cfg = validConfig();
+    cfg.payments.options = ['full', 'deposit'];
+    cfg.packages[0].deposit = { percent: 25, non_refundable: true };
+    const parsed = validateVenueConfig(cfg);
+    assert.equal(parsed.packages[0].deposit.percent, 25);
+    assert.equal(parsed.packages[0].deposit.non_refundable, true);
   });
 
   test('rejects duplicate resource keys', () => {

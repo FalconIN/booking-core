@@ -12,21 +12,33 @@ import { buildRateLimitTiers } from '../../core/api/middleware/rate-limit.js';
 import { createDevAuthAdapter, encodeDevToken } from '../../core/modules/customers/auth/dev-adapter.js';
 import { createEventBus } from '../../core/lib/events.js';
 import { registerAdminRoutes } from '../../core/api/routes/admin.js';
+import { registerDevRoutes } from '../../core/api/routes/dev.js';
 import { registerPublicRoutes } from '../../core/api/routes/public.js';
 import { registerCustomerBookingRoutes } from '../../core/api/routes/customer.js';
 import { createFakePaymentAdapter } from '../../core/modules/payments/fake-adapter.js';
 
 export async function startAdminApp({ pool, ctx }) {
   const authAdapter = createDevAuthAdapter({ nodeEnv: 'test' });
-  const rateLimitTiers = buildRateLimitTiers({ admin: { windowSec: 60, limit: 10000 }, hold: { windowSec: 60, limit: 10000 }, auth: { windowSec: 60, limit: 10000 } });
+  // Every tier is lifted: the whole suite shares one IP (127.0.0.1), so the
+  // real per-IP defaults (global 120/min, payment 20/min) would throttle later
+  // tests and surface as unrelated 429s. Rate limiting itself is covered by its
+  // own tests, which set the limits they need explicitly.
+  const rateLimitTiers = buildRateLimitTiers({
+    global: { windowSec: 60, limit: 100000 },
+    admin: { windowSec: 60, limit: 10000 },
+    hold: { windowSec: 60, limit: 10000 },
+    auth: { windowSec: 60, limit: 10000 },
+    payment: { windowSec: 60, limit: 10000 },
+  });
   const routerFactory = createRouterFactory({ pool, authAdapter, rateLimitTiers });
   const bus = createEventBus();
   const fullCtx = { ...ctx, bus };
   const adapter = createFakePaymentAdapter();
 
   registerAdminRoutes(routerFactory, { pool, ctx: fullCtx, adapter });
-  registerCustomerBookingRoutes(routerFactory, { pool, ctx: fullCtx, adapter });
+  registerCustomerBookingRoutes(routerFactory, { pool, ctx: fullCtx, adapter, rateLimitTiers });
   registerPublicRoutes(routerFactory, { pool, ctx: fullCtx });
+  registerDevRoutes(routerFactory, { pool, ctx: fullCtx, adapter, nodeEnv: 'test' });
 
   const app = express();
   app.use(requestIdMiddleware());

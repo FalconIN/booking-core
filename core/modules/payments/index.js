@@ -124,8 +124,18 @@ export async function createOrReuseIntent(pool, ctx, adapter, bookingId, { payme
     const { rows: bookingRows } = await client.query('SELECT * FROM bookings WHERE id = $1', [bookingId]);
     const booking = bookingRows[0];
     if (!booking) throw notFound('booking not found');
-    if (booking.payment_status === 'paid') {
-      throw new AppError(ErrorCodes.ALREADY_PAID, 'this booking is already paid', { status: 409 });
+    // Settled is measured against what checkout ASKS FOR online, not against
+    // the booking total. For full payment the two are the same. For a deposit
+    // they are not: the booking still owes its balance, but that balance is
+    // taken at the venue, and re-running checkout here would charge the
+    // deposit a second time (the amount below is charge_now_cents).
+    const dueOnlineCents = booking.pricing_snapshot.charge_now_cents;
+    const settledOnline = booking.paid_cents >= dueOnlineCents;
+    if (booking.payment_status === 'paid' || settledOnline) {
+      const message = booking.paid_cents >= booking.total_cents || booking.payment_status === 'paid'
+        ? 'this booking is already paid'
+        : 'the online payment for this booking is already settled; the balance is taken at the venue';
+      throw new AppError(ErrorCodes.ALREADY_PAID, message, { status: 409 });
     }
 
     const pkg = getPackage(ctx.config, booking.package_key);
@@ -206,32 +216,78 @@ export async function createRefund(pool, ctx, adapter, { bookingId, amountCents,
       throw conflict('CONFLICT', `refund amount ${amountCents} exceeds available ${available} (paid ${booking.paid_cents}, already refunded ${booking.refunded_cents})`);
     }
 
+    // Refunding only the newest payment was fine while a booking had exactly
+    // one. A deposit booking has at least two — a card deposit and the balance
+    // — and picking the newest meant a cash balance row absorbed the whole
+    // refund: no adapter call, no money moved, but refunded_cents went up and
+    // the books said the customer had been paid back. So allocate across the
+    // succeeded payments, newest first, refunding each one's own remainder.
     const { rows: paymentRows } = await client.query(
-      `SELECT * FROM payments WHERE booking_id = $1 AND status = 'succeeded' ORDER BY created_at DESC LIMIT 1`,
+      `SELECT p.*, COALESCE(r.refunded, 0)::int AS already_refunded_cents
+         FROM payments p
+         LEFT JOIN (
+           SELECT payment_id, SUM(amount_cents) AS refunded FROM refunds
+            WHERE status <> 'failed' GROUP BY payment_id
+         ) r ON r.payment_id = p.id
+        WHERE p.booking_id = $1 AND p.status = 'succeeded'
+        ORDER BY p.created_at DESC`,
       [bookingId]
     );
-    const payment = paymentRows[0];
-    if (!payment) throw badRequest('no successful payment exists to refund against');
-    refundedIntentRef = payment.provider_ref;
+    if (paymentRows.length === 0) throw badRequest('no successful payment exists to refund against');
 
-    let providerRef = null;
-    let status = 'succeeded';
-    if (payment.provider !== 'manual') {
-      const idempotencyKey = `refund:${payment.id}:${newId()}`;
-      const refund = await adapter.createRefund({ paymentIntentId: payment.provider_ref, amountCents, reason }, idempotencyKey);
-      providerRef = refund.id;
-      status = refund.status;
+    const refundable = paymentRows.reduce((sum, p) => sum + (p.amount_cents - p.already_refunded_cents), 0);
+    if (amountCents > refundable) {
+      throw conflict('CONFLICT', `refund amount ${amountCents} exceeds the ${refundable} still refundable across this booking's payments`);
     }
 
-    const { rows: refundRows } = await client.query(
-      `INSERT INTO refunds (id, payment_id, amount_cents, reason, provider_ref, status, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-      [newId(), payment.id, amountCents, reason ?? null, providerRef, status, actorId]
-    );
+    const refundRows = [];
+    let left = amountCents;
+    for (const payment of paymentRows) {
+      if (left === 0) break;
+      const share = Math.min(left, payment.amount_cents - payment.already_refunded_cents);
+      if (share <= 0) continue;
+
+      let providerRef = null;
+      let status = 'succeeded';
+      if (payment.provider !== 'manual') {
+        // Only a real provider payment can be sent back through the provider;
+        // a cash row is reversed at the till, and recorded here as such.
+        const idempotencyKey = `refund:${payment.id}:${newId()}`;
+        const refund = await adapter.createRefund({ paymentIntentId: payment.provider_ref, amountCents: share, reason }, idempotencyKey);
+        providerRef = refund.id;
+        status = refund.status;
+        refundedIntentRef ??= payment.provider_ref;
+      }
+
+      const { rows: inserted } = await client.query(
+        `INSERT INTO refunds (id, payment_id, amount_cents, reason, provider_ref, status, created_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+        [newId(), payment.id, share, reason ?? null, providerRef, status, actorId]
+      );
+      refundRows.push(inserted[0]);
+      left -= share;
+    }
     const updatedBooking = await applyRefund(client, bookingId, amountCents);
-    // Every refund is audited (BUILD.md 10), including the system's own automatic late-payment refunds.
-    await writeAudit(client, { actorId, actorRole: actorRole ?? (actorId ? null : 'system'), action: 'refund_issued', entity: 'bookings', entityId: bookingId, before: { paid_cents: booking.paid_cents, refunded_cents: booking.refunded_cents }, after: { refund_id: refundRows[0].id, amountCents, reason: reason ?? null, status } });
-    return { refund: refundRows[0], booking: updatedBooking };
+    // Every refund is audited (BUILD.md 10), including the system's own automatic
+    // late-payment refunds. One cancellation can now span several payments, so the
+    // audit records each row and what it was taken from, not just a single id.
+    await writeAudit(client, {
+      actorId,
+      actorRole: actorRole ?? (actorId ? null : 'system'),
+      action: 'refund_issued',
+      entity: 'bookings',
+      entityId: bookingId,
+      before: { paid_cents: booking.paid_cents, refunded_cents: booking.refunded_cents },
+      after: {
+        refund_id: refundRows[0].id,
+        amountCents,
+        reason: reason ?? null,
+        allocations: refundRows.map((r) => ({ refund_id: r.id, payment_id: r.payment_id, amount_cents: r.amount_cents, status: r.status })),
+      },
+    });
+    // `refund` stays the first row so existing callers keep working; `refunds`
+    // is the whole allocation.
+    return { refund: refundRows[0], refunds: refundRows, booking: updatedBooking };
   });
 
   await refreshIntentDescription(pool, ctx, adapter, bookingId, refundedIntentRef);
@@ -325,6 +381,14 @@ async function handleIntentSucceeded(pool, ctx, adapter, intent) {
   const bookingId = intent.metadata?.booking_id;
   if (!bookingId) throw badRequest('payment_intent.succeeded is missing metadata.booking_id');
   await pool.query(`UPDATE payments SET status = 'succeeded' WHERE provider_ref = $1`, [intent.id]);
+
+  // An adjustment (price increase after an edit) tops up an already-confirmed
+  // booking: add to paid_cents, never re-run confirmation or the late-payment path.
+  if (intent.metadata?.kind === 'adjustment') {
+    await withTransaction(pool, (client) => applyManualPayment(client, bookingId, intent.amount));
+    await refreshIntentDescription(pool, ctx, adapter, bookingId, intent.id);
+    return;
+  }
 
   // Always attempt the direct confirm first, inside its own transaction —
   // checking `state` with a separate SELECT beforehand and acting on it in

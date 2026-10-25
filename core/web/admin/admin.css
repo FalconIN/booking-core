@@ -1,28 +1,571 @@
-:root { --accent: #1f6feb; --bg: #f6f7f9; --card: #fff; --ink: #14181f; --muted: #5b6573; --line: #d8dde4; --bad: #b42318; --ok: #1a7f37; font-size: 18px; }
-@media (prefers-color-scheme: dark) { :root { --bg: #11151b; --card: #1a2029; --ink: #eef1f5; --muted: #a3adbb; --line: #2f3845; --accent: #5aa2ff; --bad: #ff8a80; --ok: #56d364; } }
+/* Shared booking admin.
+ *
+ * Grounded in what this screen actually is: a venue's day book, worked at a
+ * front desk during a shift. Times run down a ruled margin and entries sit
+ * against them. So structure comes from rules and alignment, not from putting
+ * every block in its own floating card — a box is used only where something
+ * genuinely is a bounded surface (the calendar grid, the slide-over, an
+ * exception panel).
+ *
+ * Only the venue's own colour varies between venues: --accent is written onto
+ * :root at boot from venue.json. Everything else is the same for everyone.
+ *
+ * Typeface: Archivo, self-hosted — the API's CSP allows no third-party
+ * stylesheets or font files. A grotesque with squared counters and tabular
+ * figures: this screen is mostly times, counts and money.
+ */
+
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('fonts/archivo-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  color-scheme: light;
+
+  --accent: #2f6df6; /* replaced at runtime from the venue's branding */
+  --accent-ink: #ffffff;
+
+  /* Paper and ink. Warm but grey, not cream. */
+  --paper: #f2f2ef;
+  --paper-2: #fbfbf9; /* raised surfaces: the grid, the slide-over */
+  --paper-3: #e9e9e4; /* sunken: table heads, inert strips */
+  --ink: #1f1d1a;
+  --ink-2: #5d594f;
+  --ink-3: #8d887c;
+  --rule: #dddbd3;
+  --rule-2: #c8c5ba;
+
+  --ok: #2f6b3c;
+  --ok-bg: #e3eddf;
+  --wait: #8a5a14;
+  --wait-bg: #f6ead3;
+  --live: #1f4f7a;
+  --live-bg: #dfe9f2;
+  --owed: #7a6327;
+  --owed-bg: #f2ead6;
+  --stop: #8f2f2a;
+  --stop-bg: #f5dedb;
+  --off: #e4e2dc;
+
+  --r-sm: 5px;
+  --r: 10px;
+  --pill: 999px;
+  --gutter: clamp(18px, 3.2vw, 40px);
+  --rail: 216px;
+  --ease: cubic-bezier(0.2, 0.6, 0.3, 1);
+}
+
+:root[data-theme='dark'],
+:root:not([data-theme='light']) {
+  /* dark values live in the media query below; the attribute form wins */
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --paper: #15171b;
+  --paper-2: #1b1e23;
+  --paper-3: #23262c;
+  --ink: #e9e7e1;
+  --ink-2: #a7a69f;
+  --ink-3: #78776f;
+  --rule: #2b2f36;
+  --rule-2: #3b4049;
+  --accent-ink: #11130f;
+
+  --ok: #8fcf9b;
+  --ok-bg: #1d2a20;
+  --wait: #e0b464;
+  --wait-bg: #2e2518;
+  --live: #8fbede;
+  --live-bg: #16252f;
+  --owed: #d9c79a;
+  --owed-bg: #2b2518;
+  --stop: #e89b94;
+  --stop-bg: #2f1d1b;
+  --off: #262a30;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --paper: #15171b;
+    --paper-2: #1b1e23;
+    --paper-3: #23262c;
+    --ink: #e9e7e1;
+    --ink-2: #a7a69f;
+    --ink-3: #78776f;
+    --rule: #2b2f36;
+    --rule-2: #3b4049;
+    --accent-ink: #11130f;
+
+    --ok: #8fcf9b;
+    --ok-bg: #1d2a20;
+    --wait: #e0b464;
+    --wait-bg: #2e2518;
+    --live: #8fbede;
+    --live-bg: #16252f;
+    --owed: #d9c79a;
+    --owed-bg: #2b2518;
+    --stop: #e89b94;
+    --stop-bg: #2f1d1b;
+    --off: #262a30;
+  }
+}
+
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, sans-serif; line-height: 1.45; }
-.top { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; padding: .6rem 1rem; background: var(--card); border-bottom: 2px solid var(--accent); position: sticky; top: 0; z-index: 5; }
-nav { display: flex; flex-wrap: wrap; gap: .25rem; flex: 1; }
-nav a, button, .btn { min-height: 44px; min-width: 44px; padding: .5rem .9rem; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); text-decoration: none; font: inherit; cursor: pointer; display: inline-flex; align-items: center; }
-nav a[aria-current="page"], button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-button.danger { border-color: var(--bad); color: var(--bad); }
-main { padding: 1rem; max-width: 1200px; margin: 0 auto; }
-h1 { font-size: 1.4rem; margin: .2rem 0 1rem; } h2 { font-size: 1.1rem; margin-top: 1.5rem; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem; margin-bottom: 1rem; }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; }
-.stat b { display: block; font-size: 1.8rem; } .muted { color: var(--muted); }
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.016em; line-height: 1.15; }
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.02rem; }
+h3 { font-size: 0.94rem; }
+p { margin: 0 0 10px; max-width: 72ch; }
+a { color: inherit; text-decoration-color: var(--rule-2); text-underline-offset: 3px; }
+a:hover { text-decoration-color: currentColor; }
+.muted { color: var(--ink-2); }
+.dim { color: var(--ink-3); font-size: 0.86rem; }
+
+/* A section heading is a small line with a rule running off it — the heading
+   marks where a new run of entries starts, which is information. */
+.head {
+  display: flex; align-items: baseline; gap: 12px;
+  margin: 0 0 10px;
+}
+.head::after { content: ''; flex: 1; height: 1px; background: var(--rule); }
+.head h2 { white-space: nowrap; }
+.head .dim { white-space: nowrap; }
+
+.err {
+  color: var(--stop); background: var(--stop-bg);
+  border-left: 3px solid var(--stop); padding: 10px 14px; border-radius: 0 var(--r-sm) var(--r-sm) 0;
+}
+
+/* ---- Frame -------------------------------------------------------------- */
+.shell { display: grid; grid-template-columns: var(--rail) 1fr; min-height: 100vh; }
+
+.sidebar {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 20px 14px; border-right: 1px solid var(--rule);
+  position: sticky; top: 0; height: 100vh;
+}
+.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 22px; }
+.brand img { width: 30px; height: 30px; object-fit: contain; border-radius: var(--r-sm); }
+.brand__mark {
+  width: 30px; height: 30px; border-radius: var(--r-sm); flex: none;
+  background: var(--accent); color: var(--accent-ink);
+  display: grid; place-items: center; font-weight: 700; font-size: 0.92rem;
+}
+.brand__name { font-weight: 600; font-size: 0.95rem; letter-spacing: -0.012em; }
+
+.nav { display: flex; flex-direction: column; gap: 1px; }
+.nav a {
+  display: flex; align-items: center; gap: 10px;
+  padding: 7px 10px; border-radius: var(--r-sm);
+  color: var(--ink-2); font-size: 0.92rem; text-decoration: none;
+}
+.nav a:hover { background: var(--paper-3); color: var(--ink); }
+/* The current section is marked where the eye already is — at the rail edge. */
+.nav a[aria-current='page'] { color: var(--ink); font-weight: 600; box-shadow: inset 2px 0 0 var(--accent); background: var(--paper-3); }
+.nav svg { width: 16px; height: 16px; flex: none; opacity: 0.75; }
+.nav a[aria-current='page'] svg { opacity: 1; color: var(--accent); }
+.sidebar__foot { margin-top: auto; display: flex; gap: 6px; align-items: center; }
+
+.main { min-width: 0; }
+.topbar {
+  display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap;
+  padding: 26px var(--gutter) 0;
+}
+.topbar__spacer { margin-left: auto; }
+.content { padding: 14px var(--gutter) 64px; }
+
+/* ---- Controls ----------------------------------------------------------- */
+button, .btn {
+  font: inherit; font-weight: 500; color: var(--ink);
+  background: transparent; border: 1px solid var(--rule-2);
+  padding: 6px 14px; border-radius: var(--pill); cursor: pointer;
+  text-decoration: none; white-space: nowrap;
+  transition: background 0.12s var(--ease), border-color 0.12s var(--ease);
+}
+button:hover, .btn:hover { background: var(--paper-3); border-color: var(--ink-3); }
+button[disabled] { opacity: 0.4; pointer-events: none; }
+.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.primary:hover { background: var(--accent); border-color: var(--accent); filter: brightness(0.93); }
+.danger { color: var(--stop); border-color: color-mix(in srgb, var(--stop) 40%, transparent); }
+.danger:hover { background: var(--stop-bg); border-color: var(--stop); }
+.ghost { border-color: transparent; }
+.ghost:hover { background: var(--paper-3); }
+.sm { padding: 4px 11px; font-size: 0.86rem; }
+
+input, select, textarea {
+  font: inherit; color: var(--ink); background: var(--paper-2);
+  border: 1px solid var(--rule-2); border-radius: var(--r-sm);
+  padding: 6px 10px; min-width: 0;
+}
+input:focus-visible, select:focus-visible, textarea:focus-visible,
+button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; color: var(--ink-2); }
+.filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 18px; }
+.stack { display: flex; flex-direction: column; gap: 13px; max-width: 420px; }
+.actions { display: flex; flex-wrap: wrap; gap: 7px; margin: 10px 0 18px; }
+
+/* ---- The day's figures --------------------------------------------------
+   Each figure is a box because each one OPENS: the number is the summary, and
+   underneath it is the working behind it. A box that only frames a number
+   would be decoration; a box you can pull open is a drawer. */
+.greet { margin-bottom: 20px; }
+.greet h1 { font-size: 1.75rem; }
+.greet p { color: var(--ink-2); margin: 4px 0 0; }
+
+/* align-items: start so one open drawer does not stretch the three beside it. */
+.figures { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); align-items: start; margin-bottom: 30px; }
+
+.fig {
+  background: var(--paper-2); border: 1px solid var(--rule);
+  border-radius: var(--r); overflow: hidden;
+}
+.fig[open] { border-color: var(--rule-2); }
+.fig > summary {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 14px 15px; cursor: pointer; list-style: none;
+}
+.fig > summary::-webkit-details-marker { display: none; }
+.fig > summary:hover { background: var(--paper-3); }
+.fig__num { font-size: 1.9rem; font-weight: 600; letter-spacing: -0.035em; line-height: 1.05; display: block; }
+.fig__label { color: var(--ink-2); font-size: 0.9rem; display: block; margin-top: 1px; }
+.fig__note { color: var(--ink-3); font-size: 0.8rem; display: block; margin-top: 3px; }
+/* The chevron is the only affordance, so it has to be legible and it has to
+   turn when the drawer opens. */
+.fig__chev {
+  margin-left: auto; flex: none; width: 20px; height: 20px; color: var(--ink-3);
+  display: grid; place-items: center; transition: transform 0.16s var(--ease);
+}
+.fig[open] .fig__chev { transform: rotate(180deg); color: var(--ink-2); }
+.fig__chev svg { width: 13px; height: 13px; }
+/* Capped and scrolled: a long list inside one drawer must not set the height
+   of the whole row of them and leave a hole under the short ones. */
+.fig__body { padding: 11px 15px 13px; border-top: 1px solid var(--rule); max-height: 258px; overflow-y: auto; }
+.fig__body .row { grid-template-columns: 3.6rem 1fr auto; padding: 6px 0; font-size: 0.88rem; }
+.fig__body .row--untimed { grid-template-columns: 1fr auto; }
+.fig__body .row:last-child { border-bottom: 0; }
+.fig__body .empty { padding: 8px 0; font-size: 0.88rem; }
+
+/* ---- Entry rows (the day book) ------------------------------------------ */
+.rows { display: flex; flex-direction: column; }
+.row {
+  display: grid; align-items: baseline; gap: 14px;
+  grid-template-columns: 4.4rem 1fr auto;
+  padding: 9px 2px; border-bottom: 1px solid var(--rule);
+  text-decoration: none; color: inherit; text-align: left;
+  background: transparent; border-left: 0; border-right: 0; border-top: 0;
+  width: 100%; font: inherit; border-radius: 0;
+}
+.row:hover { background: var(--paper-2); }
+.row--untimed { grid-template-columns: 1fr auto; }
+.row__when { color: var(--ink-2); font-size: 0.9rem; }
+.row__what { min-width: 0; }
+.row__what b { font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row__sub { display: block; color: var(--ink-3); font-size: 0.84rem; }
+.row__end { text-align: right; white-space: nowrap; }
+
+.split { display: grid; gap: var(--gutter); grid-template-columns: 1.65fr 1fr; align-items: start; }
+.stackblock + .stackblock { margin-top: 34px; }
+
+/* A tinted panel, used only for the exception case — what needs attention. */
+.panelbox { background: var(--paper-2); border: 1px solid var(--rule); border-radius: var(--r); padding: 16px 18px; }
+
+/* Capacity written as a bar beside the figure, so a week reads at a glance. */
+.bar { display: block; height: 4px; border-radius: var(--pill); background: var(--off); overflow: hidden; min-width: 70px; }
+.bar i { display: block; height: 100%; background: var(--accent); border-radius: var(--pill); }
+.bar i.full { background: var(--stop); }
+
+/* ---- Taking a booking at the desk --------------------------------------
+   Form on the left, what it will cost on the right, both visible at once:
+   the old single 340px column next to 900px of nothing meant staff pressed
+   Create without ever seeing a price. */
+.newsplit { display: grid; gap: var(--gutter); grid-template-columns: minmax(0, 1fr) 330px; align-items: start; }
+.newsplit .stack { max-width: none; }
+.newsplit .summary { position: sticky; top: 18px; }
+@media (max-width: 1040px) { .newsplit { grid-template-columns: 1fr; } }
+
+.fieldlabel { display: block; font-size: 0.8rem; color: var(--ink-2); margin-bottom: 6px; }
+
+/* One tap per player, and nothing to mistype. */
+.counts { display: flex; flex-direction: column; gap: 2px; }
+.stepper {
+  display: flex; align-items: center; gap: 12px; justify-content: space-between;
+  padding: 8px 0; border-bottom: 1px solid var(--rule);
+}
+.stepper:last-child { border-bottom: 0; }
+.stepper__label b { font-weight: 600; display: block; }
+.stepper__label .dim { font-size: 0.82rem; }
+.stepper__ctl { display: flex; align-items: center; gap: 4px; flex: none; }
+.stepper__ctl button { width: 30px; height: 30px; padding: 0; border-radius: var(--pill); font-size: 1rem; line-height: 1; }
+.stepper__n { min-width: 2ch; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* The free slots, as a grid of times rather than a box to type one into. */
+.slotpick { display: flex; flex-wrap: wrap; gap: 6px; }
+.slot {
+  padding: 6px 11px; border-radius: var(--pill); border: 1px solid var(--rule-2);
+  background: var(--paper-2); color: var(--ink); font: inherit; font-size: 0.86rem;
+  font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.slot:hover { border-color: var(--accent); }
+.slot.is-on { background: var(--accent); color: var(--accent-ink, #11130f); border-color: var(--accent); font-weight: 600; }
+
+/* A checkbox with its explanation beside it, not centred under a bare label. */
+.checkline { display: grid; grid-template-columns: auto 1fr; gap: 9px; align-items: start; }
+.checkline input { margin-top: 3px; }
+.checkline b { font-weight: 600; }
+.checkline .dim { font-size: 0.84rem; }
+
+/* ---- Calendar legend and overflow --------------------------------------- */
+.callegend { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 10px; font-size: 0.78rem; color: var(--ink-2); }
+.callegend__item { display: inline-flex; align-items: center; gap: 6px; }
+.callegend__dot { width: 9px; height: 9px; border-radius: 2px; display: inline-block; flex: none; }
+.callegend__dot--held { background: var(--wait); }
+.callegend__dot--confirmed { background: var(--live); }
+.callegend__dot--paid { background: var(--ok); }
+.callegend__dot--owing { background: var(--owed); }
+.callegend__dot--cancelled { background: var(--stop); }
+.callegend__dot--exclusive { background: var(--ink-2); border-radius: 2px; box-shadow: inset 0 0 0 2px var(--paper); outline: 1px solid var(--ink-2); }
+.callegend__dot--closed {
+  background: repeating-linear-gradient(45deg, var(--rule-2) 0 2px, transparent 2px 4px);
+  outline: 1px solid var(--rule-2);
+}
+
+/* A booking that has the venue to itself reads as one bar across the column. */
+.calev--exclusive { border-style: solid; border-width: 1px; font-weight: 600; }
+
+/* The ones that did not fit, as a chip that opens the day. */
+.calmore {
+  position: absolute; right: 4px; z-index: 3;
+  padding: 1px 7px; border-radius: var(--pill); font-size: 0.72rem; font-weight: 600;
+  border: 1px solid var(--rule-2); background: var(--paper-3); color: var(--ink-2);
+  cursor: pointer; font-family: inherit;
+}
+.calmore:hover { color: var(--ink); border-color: var(--accent); }
+
+/* Closures sit ON TOP of bookings with their reason readable: drawn under
+   them, a closure looked like it had been ignored. */
+.calblock { z-index: 2; }
+.calblock span { position: sticky; top: 2px; font-size: 0.72rem; }
+
+/* ---- Booking actions ----------------------------------------------------
+   One card per thing you can do, destructive last, each with a title instead
+   of a row of placeholder-labelled inputs. */
+.acard {
+  border: 1px solid var(--rule); border-radius: var(--r);
+  padding: 13px 15px; margin-bottom: 12px; background: var(--paper-2);
+}
+.acard--danger { border-color: color-mix(in srgb, var(--stop) 40%, var(--rule)); }
+.acard__title { margin: 0 0 3px; font-size: 0.95rem; font-weight: 600; }
+.acard__hint { margin: 0 0 11px; color: var(--ink-2); font-size: 0.85rem; }
+.acard .stack { max-width: none; margin-bottom: 11px; }
+.acard .actions { margin: 0; }
+
+/* Three buttons instead of a box to type one of three words into. */
+.segmented { display: inline-flex; border: 1px solid var(--rule-2); border-radius: var(--pill); overflow: hidden; }
+.seg {
+  padding: 6px 14px; border: 0; background: transparent; color: var(--ink-2);
+  font: inherit; font-size: 0.86rem; cursor: pointer;
+}
+.seg + .seg { border-left: 1px solid var(--rule-2); }
+.seg:hover { background: var(--paper-3); color: var(--ink); }
+.seg.is-on { background: var(--accent); color: var(--accent-ink, #11130f); font-weight: 600; }
+
+/* What is about to happen, before it happens. */
+.confirmbox {
+  border: 1px solid var(--rule-2); border-left: 3px solid var(--accent);
+  border-radius: var(--r-sm); padding: 11px 13px; background: var(--paper-3);
+}
+.acard--danger .confirmbox { border-left-color: var(--stop); }
+.confirmbox__what { margin: 0 0 10px; font-size: 0.89rem; line-height: 1.5; }
+
+/* The cancel sum, itemised: a percentage alone never says what it applies to. */
+.kv--breakdown { margin: 0 0 13px; }
+.kv--breakdown dd { font-variant-numeric: tabular-nums; }
+.kv--breakdown dt:last-of-type, .kv--breakdown dd:last-of-type { font-weight: 600; }
+
+/* An icon-only control: square, so it does not read as a text label. */
+.icon-btn { padding: 6px; line-height: 0; border-radius: var(--r-sm); }
+.icon-btn svg { width: 17px; height: 17px; display: block; }
+
+/* A figure the venue has not confirmed. It sits beside the money, never
+   instead of it, and is deliberately quiet — a warning, not an alarm. */
+.tag {
+  display: inline-block; margin-left: 7px; padding: 1px 7px; border-radius: var(--pill);
+  font-size: 0.68rem; letter-spacing: 0.03em; vertical-align: 1px;
+  border: 1px dashed var(--rule-2); color: var(--ink-3); background: transparent;
+  white-space: nowrap;
+}
+.tag--placeholder { border-color: var(--wait); color: var(--wait); }
+
+/* ---- Status marks ------------------------------------------------------- */
+.pill {
+  display: inline-block; padding: 1px 9px; border-radius: var(--pill);
+  font-size: 0.78rem; font-weight: 600; white-space: nowrap;
+  background: var(--off); color: var(--ink-2);
+}
+.pill--held { background: var(--wait-bg); color: var(--wait); }
+.pill--confirmed { background: var(--live-bg); color: var(--live); }
+.pill--paid { background: var(--ok-bg); color: var(--ok); }
+.pill--owing { background: var(--owed-bg); color: var(--owed); }
+.pill--cancelled { background: var(--off); color: var(--ink-3); }
+.pill--no_show { background: var(--stop-bg); color: var(--stop); }
+.pill--completed { background: var(--off); color: var(--ink-2); }
+
+/* ---- Tables ------------------------------------------------------------- */
 .tablewrap { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; background: var(--card); }
-th, td { text-align: left; padding: .55rem .7rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
-th { position: sticky; top: 0; background: var(--card); cursor: pointer; }
-tr:focus-within, tbody tr:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
-form.filters, form.stack { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; margin-bottom: 1rem; }
-form.stack { flex-direction: column; align-items: stretch; max-width: 480px; }
-label { display: flex; flex-direction: column; font-size: .85rem; color: var(--muted); gap: .15rem; }
-input, select, textarea { font: inherit; min-height: 44px; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
-.err { color: var(--bad); font-weight: 600; } .ok { color: var(--ok); }
-.pill { padding: .1rem .55rem; border-radius: 99px; border: 1px solid var(--line); font-size: .8rem; }
-.actions { display: flex; flex-wrap: wrap; gap: .5rem; }
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-@media print { .top, form, .actions, button { display: none !important; } body { background: #fff; color: #000; } }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { text-align: left; padding: 9px 14px 9px 0; border-bottom: 1px solid var(--rule); }
+th {
+  font-size: 0.78rem; font-weight: 600; color: var(--ink-2);
+  border-bottom: 1px solid var(--rule-2); white-space: nowrap;
+}
+th[data-sortable] { cursor: pointer; }
+th[data-sortable]:hover { color: var(--ink); }
+tbody tr:hover { background: var(--paper-2); }
+td.num, th.num { text-align: right; padding-right: 0; }
+.empty { padding: 30px 0; color: var(--ink-3); }
+
+/* ---- Calendar: this one IS a bounded surface ---------------------------- */
+.seg { display: inline-flex; border: 1px solid var(--rule-2); border-radius: var(--pill); padding: 2px; gap: 2px; }
+.seg button { border: 0; padding: 4px 13px; font-size: 0.86rem; border-radius: var(--pill); color: var(--ink-2); }
+.seg button[aria-pressed='true'] { background: var(--ink); color: var(--paper); font-weight: 600; }
+.seg button:hover { background: var(--paper-3); color: var(--ink); }
+.seg button[aria-pressed='true']:hover { background: var(--ink); color: var(--paper); }
+
+.cal__head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+.calgrid { border: 1px solid var(--rule); border-radius: var(--r); background: var(--paper-2); overflow: hidden; }
+.calgrid__head { display: grid; border-bottom: 1px solid var(--rule-2); }
+.calgrid__head > div { padding: 8px 8px; font-size: 0.82rem; font-weight: 600; color: var(--ink-2); text-align: center; border-left: 1px solid var(--rule); }
+.calgrid__head > div:first-child { border-left: 0; }
+.calgrid__head .is-today { color: var(--accent); }
+.calgrid__body { display: grid; position: relative; max-height: 70vh; overflow-y: auto; }
+.callane { border-left: 1px solid var(--rule); position: relative; }
+.callane:first-child { border-left: 0; }
+.calaxis { font-size: 0.74rem; color: var(--ink-3); }
+.calhour { border-top: 1px solid var(--rule); }
+.calhour--half { border-top: 1px dashed color-mix(in srgb, var(--rule) 60%, transparent); }
+
+.calev {
+  position: absolute; overflow: hidden; text-align: left; cursor: pointer;
+  border: 0; border-left: 2px solid currentColor; border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  padding: 3px 7px; font-size: 0.78rem; line-height: 1.25;
+  background: var(--off); color: var(--ink-2);
+}
+.calev:hover { filter: brightness(0.97); }
+.calev b { display: block; font-weight: 600; color: var(--ink); font-size: 0.79rem; }
+.calev--held { background: var(--wait-bg); color: var(--wait); }
+.calev--confirmed { background: var(--live-bg); color: var(--live); }
+.calev--paid { background: var(--ok-bg); color: var(--ok); }
+.calev--owing { background: var(--owed-bg); color: var(--owed); }
+.calev--cancelled { background: var(--off); color: var(--ink-3); }
+.calev--cancelled b { text-decoration: line-through; color: var(--ink-3); }
+
+/* A closure is struck through the grid, the way it would be in a paper diary. */
+.calblock {
+  position: absolute; left: 0; right: 0; pointer-events: none;
+  background-image: repeating-linear-gradient(45deg, color-mix(in srgb, var(--ink-3) 24%, transparent) 0 6px, transparent 6px 13px);
+  border-top: 1px solid var(--rule-2); border-bottom: 1px solid var(--rule-2);
+}
+.calblock span {
+  position: absolute; left: 6px; top: 3px; font-size: 0.72rem; font-weight: 600;
+  color: var(--ink-2); background: var(--paper-2); padding: 0 6px; border-radius: var(--pill);
+}
+.calsel { position: absolute; left: 2px; right: 2px; background: color-mix(in srgb, var(--accent) 16%, transparent); border: 1px dashed var(--accent); border-radius: var(--r-sm); pointer-events: none; }
+
+.calcap { display: flex; align-items: center; gap: 8px; font-size: 0.76rem; color: var(--ink-2); padding: 6px 8px; border-top: 1px solid var(--rule-2); }
+
+.calmonth { display: grid; grid-template-columns: repeat(7, 1fr); border: 1px solid var(--rule); border-radius: var(--r); overflow: hidden; background: var(--paper-2); }
+.calmonth__day { min-height: 104px; border-left: 1px solid var(--rule); border-top: 1px solid var(--rule); padding: 5px; display: flex; flex-direction: column; gap: 2px; }
+.calmonth__day:nth-child(7n + 1) { border-left: 0; }
+.calmonth__num { align-self: flex-start; font-size: 0.8rem; font-weight: 600; color: var(--ink-2); padding: 1px 6px; }
+.calmonth__day.is-today .calmonth__num { background: var(--accent); color: var(--accent-ink); border-radius: var(--pill); }
+.calmonth__day.is-out { background: var(--paper); }
+.calmonth__day.is-out .calmonth__num { color: var(--ink-3); }
+.calmonth .calev { position: static; }
+
+/* ---- Slide-over --------------------------------------------------------- */
+.panel-backdrop { position: fixed; inset: 0; background: color-mix(in srgb, var(--ink) 34%, transparent); z-index: 50; }
+.panel {
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(540px, 100%);
+  background: var(--paper-2); border-left: 1px solid var(--rule-2);
+  z-index: 51; overflow-y: auto; padding: 22px 24px 48px;
+  animation: slide 0.18s var(--ease);
+}
+@keyframes slide { from { transform: translateX(14px); opacity: 0.5; } to { transform: none; opacity: 1; } }
+.panel__head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 7px 18px; margin: 0 0 20px; font-size: 0.9rem; }
+.kv dt { color: var(--ink-2); }
+.kv dd { margin: 0; font-weight: 500; }
+
+/* ---- Loading ------------------------------------------------------------ */
+.skel { background: var(--paper-3); border-radius: var(--r-sm); animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.skel--line { height: 11px; margin: 10px 0; }
+.skel--line:nth-child(2n) { width: 80%; }
+.skel--block { height: 76px; margin-bottom: 18px; }
+
+/* ---- Narrow ------------------------------------------------------------- */
+@media (max-width: 1040px) {
+  .shell { grid-template-columns: 1fr; }
+  .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-right: 0; border-bottom: 1px solid var(--rule); }
+  .brand { margin: 0 12px 0 0; }
+  .nav { flex-direction: row; flex-wrap: wrap; flex: 1; }
+  .nav a[aria-current='page'] { box-shadow: inset 0 -2px 0 var(--accent); }
+  .sidebar__foot { margin: 0; }
+  .split { grid-template-columns: 1fr; }
+  .topbar { padding-top: 18px; }
+  /* Fixed at two so four figures land 2×2, not three and an orphan. */
+  .figures { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 680px) {
+  .greet h1 { font-size: 1.45rem; }
+  .fig__num { font-size: 1.6rem; }
+  .calgrid__body { max-height: none; }
+  .panel { width: 100%; }
+  .row { grid-template-columns: 3.6rem 1fr; }
+  .row--untimed { grid-template-columns: 1fr; }
+  .row__end { grid-column: 2; text-align: left; }
+  .row--untimed .row__end { grid-column: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+}
+
+@media print {
+  .sidebar, .topbar, .filters, .actions, button { display: none !important; }
+  .content { padding: 0; }
+  .calgrid, .panelbox { border: 1px solid #bbb; }
+
+  /* A run sheet is taken to the front desk; the day's takings are not for
+     whoever picks it up off the printer. On the Reports page, print the run
+     sheet and nothing else. */
+  .reports-page .stackblock { display: none !important; }
+  .reports-page .runsheet { display: block !important; }
+  .reports-page .runsheet .tablewrap { overflow: visible; }
+}
+
+/* An inline "are you sure" that does not block the page the way a dialog does. */
+.confirmline { display: inline-flex; align-items: center; gap: 7px; font-size: 0.82rem; }

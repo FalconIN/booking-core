@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Scaffolds a new venue from venues/_template: node scripts/new-venue.mjs <slug> --name="Venue Name"
-// Creates venues/<slug>/{venue.json, theme/, site/, DESIGN.md}. The scaffold is
-// deliberately NEUTRAL, never a copy of another venue: its theme identity
-// fields say TODO(design) and are made unique to the slug, so a forgotten
-// design pass is visible and never silently shares another venue's look
-// (DECISIONS D8.5). Each venue needs its own DESIGN.md directions and bespoke
-// site before launch (ONBOARDING.md).
+// Creates venues/<slug>/{venue.json, DESIGN.md} from the template. The scaffold
+// is deliberately NEUTRAL and carries no design at all: a venue's customer-facing
+// frontend (theme, site, app) is venue-owned and not part of core (DECISIONS
+// D11.1), so nothing here can silently share another venue's look. Each venue
+// still needs its own DESIGN.md directions and bespoke site before launch
+// (ONBOARDING.md).
 import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,17 +31,6 @@ const venue = JSON.parse(readFileSync(venuePath, 'utf8'));
 venue.venue.slug = slug;
 venue.venue.name = name;
 writeFileSync(venuePath, `${JSON.stringify(venue, null, 2)}\n`);
-
-const themePath = path.join(dest, 'theme', 'theme.json');
-const theme = JSON.parse(readFileSync(themePath, 'utf8'));
-Object.assign(theme, {
-  concept: `TODO(design): ${slug} needs its own concept (DESIGN.md)`,
-  layout: `todo-${slug}-layout`,
-  signature: `todo-${slug}-signature`,
-  motion: `todo-${slug}-motion`,
-  provisional: true,
-});
-writeFileSync(themePath, `${JSON.stringify(theme, null, 2)}\n`);
 
 writeFileSync(path.join(dest, 'DESIGN.md'), `# ${name}: design directions\n\n**Status: not started.** Research the brand (site, socials, logo, photos, audience), then propose THREE clearly different directions here (concept in one line, type pairing, palette hex values, layout approach, motion personality, signature interaction, imagery treatment). Stop for the owner's pick. Never reuse another venue's concept, display font, palette, hero composition or signature interaction.\n\n## Decision\n\n*Pending.*\n`);
 

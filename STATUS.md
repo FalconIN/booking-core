@@ -175,6 +175,339 @@ Environment: Windows dev machine, Postgres 16 native on `localhost:5432` (user `
 
 ---
 
+## Phase 11: Headless direction + WellyPutt — **IN PROGRESS, NOTHING COMMITTED** (2026-10-25)
+
+Read this section first if you are picking the build up. Everything below is
+**staged or in the working tree, not committed**. `npm run check` is green:
+**376 tests, 0 failures**, all gate sections passing.
+
+### What changed in direction
+
+Core is now **headless**. It ships the API, the shared admin, and a reusable
+browser client only: `core/web/client.js` (transport, retries, `ApiError`),
+`core/web/flow.js` (the booking journey state machine, one countdown, resume
+after refresh) and `core/web/countdown.js`. A venue's customer-facing frontend
+— `theme/`, `site/`, `app/` — now lives entirely under `venues/<slug>/`
+(DECISIONS **D11.1**). The old shared `base.css`, themes and the per-venue
+sameness/contrast checks were removed from the gate, so **hard rule 9 in
+CLAUDE.md and ONBOARDING.md sections 2 and 5 are now stale** and still describe
+the old world.
+
+The v1 API is `/api/v1/*` and its wire format is **snake_case everywhere**.
+Modules stay camelCase; `core/api/router.js` converts after validation and on
+the way out. Clients (`client.js`, `flow.js`, the admin UI) speak the wire
+format **verbatim** — there is deliberately no conversion layer in the browser
+(**D11.4**).
+
+### Blockers found and fixed in the refactor (it did not build before this)
+
+1. **`startPayment()` always returned `false`** (`core/web/flow.js`). Its inner
+   `run()` callback returned nothing, so `ok !== undefined` was never true —
+   every review→pay advance reported failure although the hold succeeded.
+2. **`init()` clobbered the saved journey.** `changed('ready')` persisted the
+   empty fresh state *before* `readSaved()` ran, so resume-after-refresh could
+   never find the hold.
+3. **`requestHold`'s internal rate limiter ignored the configured tiers**, so
+   env overrides did nothing. The route now passes the hold tier through.
+4. **A test leaked a venue-wide block per run.** `admin-customer-routes-http`
+   asserts staff *cannot* delete a block, so it never cleaned one up; 18 had
+   accumulated, each covering `2027-03-01→02Z`, which in NZ time silently
+   killed 2027-03-02 for every other suite.
+5. **The shared admin UI was dead on load** — half-migrated to snake_case
+   (~30 camelCase reads against snake_case responses), plus `d.next7Days`
+   where the API returns `upcoming_days`. This broke the admin for *every*
+   venue, not just the new one.
+6. `tests/integration/ops-scripts.test.js` imported the deleted
+   `scripts/lib/theme-checks.mjs`, and `scripts/new-venue.mjs` still read
+   `_template/theme/theme.json`, which the refactor deleted — the scaffold
+   tool was broken.
+
+### Three new core features (all config-driven, all with tests proving existing venues are unchanged)
+
+See DECISIONS **D11.3** for the full reasoning.
+
+- **`ticket_tiers` pricing** — named tiers with their own prices and a
+  `counts_as` adult/child mapping, plus fixed-price bundles with several valid
+  compositions. The guest split is **derived** from the tickets, so a client
+  cannot contradict what it is paying for. Keys are restricted to lowercase
+  snake_case because a bundle's `compositions` is a map keyed by tier key and
+  the wire format snake-cases object keys.
+- **Deposits** — per *package*, not per venue. Changes only
+  `charge_now_cents`; lines, tax and total are untouched. `non_refundable` is
+  **withheld** from a refund rather than altering the policy percentage.
+- **Date-ranged availability overrides** — optional inclusive `from`/`to` plus
+  a `season` label, so holiday hours can open a weekday the base rule never
+  offers. Precedence: season → plain weekday override → base rule.
+
+### The new venue: `venues/wellyputt`
+
+WellyPutt Mini Golf, Wellington. Config, ported site (8 pages, 21 images,
+self-hosted Outfit + Inter), and a booking app built on the headless
+controller. A real booking was taken end to end against the fake payment
+adapter. **`venues/wellyputt/BRIEF.md` is the source of truth for this venue**
+and lists ~20 `TODO(verify)` items.
+
+All unresolved money is **deliberately fake demo data** — group packages
+$99.00, add-ons $1.00, a 25% deposit, and a placeholder peak season range
+(`2026-12-20`→`2027-02-01`). Do not read real prices off the group packages.
+Rounds carry the venue's real published prices ($24 / $20 / $18, $66 Family
+Pass).
+
+**Not built, awaiting Kenan:** guest checkout. Core cannot do it without an
+auth change (`authMiddleware` 401s any `customer` route without a token, and
+ownership is `customers.auth_uid = actor.uid`). The data model already allows
+it — `auth_uid` is nullable and `createWalkInCustomer()` already creates
+customers without one. The proposed smallest change is written up in
+`BRIEF.md` section 8.4; it is bigger than any of the three features above.
+
+### The shared admin dashboard (rebuilt 2026-10-25)
+
+`core/web/admin/` was rebuilt from a plain table list into a dashboard a venue
+owner can work in. It is still one shared build for every venue: its name,
+logo, primary colour, packages, guest capacity, opening window and whether food
+features apply all come from **`GET /api/v1/admin/config`**, which reads
+`venue.json`. No venue is named anywhere in it.
+
+- **Calendar** (the main view): month / week / day, defaulting to week.
+  Bookings are blocks at their time, coloured by state, laid out in lanes per
+  CLUSTER of overlap so one busy hour does not squeeze the rest of the day into
+  slivers. Closures render hatched. Dragging an empty range offers a booking or
+  a closure, prefilled. A per-day capacity strip shows PEAK concurrent guests
+  against the venue's capacity, which is the number that tells staff how full
+  they are. One call per range: **`GET /api/v1/admin/calendar?from_date=&to_date=`**.
+- **Overview**: bookings today, guests expected, revenue today and **balance
+  owing**; today's slots, the next 7 days, needs-attention and balances due.
+  **Food prep appears only when the venue config actually has food** — a
+  required food choice, a split-across-variants add-on, or a variant with
+  dietary tags. WellyPutt has none, so it is hidden. Wonder World is *also*
+  hidden today, because its add-ons were never filled in (they are still TODO
+  from Phase 8); it will appear by itself once they are.
+- **Booking detail** in a side panel and as a full page: ticket lines off the
+  pricing snapshot, payments, balance owing, notes, audit timeline, and a
+  **cancel refund preview showing the policy percentage and any withheld
+  non-refundable deposit before anything is confirmed**.
+- Bookings list, Customers, Blocks, Reports and Audit restyled to match.
+
+**Bugs fixed while rebuilding it**
+
+- `payments.options`-style drift: the bookings table's query schema used
+  `fromDate`/`toDate` while every sibling was snake_case, so `.strict()`
+  rejected the date filter the UI sent. Now snake_case like the rest of v1.
+- `/admin/config` did not exist at all, though `core/web/client.js` already
+  referenced it.
+- **Failed bookings left orphan customers.** `createBooking` resolved the
+  customer BEFORE its transaction, so the commonest failure of all — the slot
+  was taken — committed a row holding that person's name, email and phone for a
+  booking that never existed. Those rows then sat in the customer list and in
+  any data export. The customer is now resolved inside the transaction, after
+  the capacity check (`tests/regression/failed-booking-leaves-no-orphan-customer.test.js`).
+- The dashboard advertised a `deposit_paid` payment status that the schema does
+  not have; the filter lists now mirror the table's own CHECK constraints.
+- **The dashboard could render before it knew the venue.** Changing the hash
+  fires `route()`, which can happen while `boot()` is still fetching
+  `/admin/config` — following a nav link in the first moment of a cold load, or
+  landing on `/admin/` and being sent to `#/overview`. Views read `CONFIG`, so
+  the page died on "Cannot read properties of null". `route()` now awaits boot.
+- **A flaky gate, introduced by the new `/admin/me` tests and then fixed.** The
+  auth-failure throttle buckets on the client IP alone, so every test file that
+  provokes a 401 shares one bucket on 127.0.0.1; two more failing requests
+  tipped `tests/integration/pipeline.test.js` over, and its 401 assertions came
+  back 429. That file now raises its auth tier out of the way, as
+  `tests/helpers/admin-app.js` and `tests/security/http-hardening.test.js`
+  already did. Worth remembering: **a test that asserts on a 401 or 403 body
+  must set its own auth tier**, or it is at the mercy of every file beside it.
+
+**Money bugs found by review and fixed (2026-10-25)**
+
+A review of this phase's diff found four faults on the money path, all of them
+in the deposit feature this phase added, and all invisible to the gate.
+
+- **The online path marked a deposit booking fully paid.**
+  `confirmBookingForPayment` hardcoded `payment_status = 'paid'`, so a $100
+  deposit on a $400 booking read as settled — and locked the customer out of
+  the balance, because `createOrReuseIntent` refuses a paid booking. Fixed by
+  giving the state a name of its own: `partially_paid` (migration `0006`,
+  DECISIONS **D11.5**), decided for every path by one helper,
+  `paymentStatusFor(paid, total)`.
+- **Editing a deposit booking demanded the whole balance.** The delta was
+  `new total − paid`, true only when a confirmed booking has paid in full. Now
+  measured against what checkout asks for online (**D11.6**), which also stops
+  collect-on-arrival add-ons being charged online on an edit.
+- **Refunds were booked against the newest payment only.** On a booking whose
+  balance was taken at the till, the newest payment is the `manual` row, so a
+  refund made no provider call at all while `refunded_cents` still rose — the
+  books recorded money going back that never moved. Refunds are now allocated
+  across the payments they came from (**D11.7**).
+- **The deposit test was what hid all of this.** It simulated the online
+  payment with `applyManualPayment`, the one path that already handled a
+  partial payment correctly, so every assertion was about a booking shape
+  production never produced. It now drives the real
+  `confirmBookingForPayment`, and the suite is 401 tests (was 389): new cases
+  cover the deposit status, taking the balance afterwards, refusing a second
+  online charge, the edit delta with and without a deposit, and refund
+  allocation across a card and a till payment. Each was confirmed to fail
+  without its fix.
+
+**Visual direction (reworked 2026-10-25 after review)**
+
+The first pass was the generic SaaS-card kit — every block an identical rounded
+white box with the same shadow, ALL-CAPS eyebrow over each figure, system font,
+no dark mode. Reworked against what the screen actually is: a venue's **day
+book**, worked at a front desk during a shift.
+
+- **Boxes only where something is a bounded surface.** The calendar grid, the
+  slide-over, and the two exception panels on Overview. Everything else is
+  ruled rows, headings with a rule running off them, and whitespace. Overview
+  carries 2 boxes and 26 ruled rows; every other view carries none.
+- **Composition over uniform grids.** Overview opens on a greeting — time of
+  day read in the *venue's* timezone, with the signed-in person's first name
+  from the new `GET /admin/me` (verified token claims only; the dev adapter has
+  no name, so it falls back to the email's local part, then to no name at all).
+  Under it a plain sentence about the shape of the day, then the four figures,
+  then two *unequal* columns: the record of the day, and what needs attention.
+- **The four figures are drawers.** Each is a `<details>` whose summary is the
+  number and whose body is the working behind it — the day's slots under the
+  booking count, revenue by package under what was taken, the outstanding
+  bookings under what is owed — so nothing is repeated elsewhere on the page.
+  `<details>` because it is keyboard-operable and announced correctly with no
+  state handling of our own; open/closed is remembered per figure per device.
+  Bodies are capped and scrolled so one long list cannot set the height of the
+  three beside it. The separate "Money owed" panel went away into the fourth.
+- **Typeface: Archivo**, self-hosted in `core/web/admin/fonts/` (the CSP allows
+  no third-party fonts). A grotesque with squared counters and tabular figures,
+  which is what a screen of times, counts and money needs. Only the `latin`
+  subset ships, so any glyph outside it (`←`, `→`, `✕`) was replaced with words
+  or Latin-1 equivalents rather than rendering as tofu.
+- **Light and dark**, on warm paper / desaturated blue-charcoal, with three
+  states — follow the device, or override it — remembered per device. The
+  venue's own colour stays the single saturated thing on the page.
+
+Screenshots at 1440 (light and dark) and 768 (dark) are in
+`docs/screenshots/wellyputt/admin/`, one per view plus `overview-open-*` with
+all four drawers pulled out. They are captured with Playwright against the dev
+server; `npx playwright install chromium` is needed once before re-running it.
+
+Note the demo data: the dev database holds bookings from more than one venue,
+so `whole_venue_hire` (a Wonder World package) shows up in WellyPutt's figures
+and calendar. `packageName()` falling back to the raw key is correct — a venue
+would never see another's packages — but the screenshots are not clean.
+
+### WellyPutt demo polish (2026-10-25)
+
+Driven by four reviews in `docs/reviews/admin-2026-10-25/` (owner, front-desk
+staff, maintenance, UI). Everything below is config-driven and venue-agnostic;
+no venue name or package key entered `core/`.
+
+**The data.** A per-venue database, `booking_wellyputt`, migrated and seeded;
+`.env` points at it with `VENUE_SLUG=wellyputt`. This is what actually fixes
+the demo's worst problem — Wonder World's `whole_venue_hire` at $2,899 in
+WellyPutt's revenue — because the schema has no venue column and the design is
+one database per venue. `scripts/seed.mjs` was rewritten: ordinary NZ names,
+`@example.co.nz` addresses, no `[DEMO]` notes, the real ticket mix including
+the Family Pass bundle, deposit-only group bookings, cancellations with real
+refunds, no-shows, completions, a maintenance closure placed where it clashes
+with nothing, and a `--clean` flag. It reports what the engine refused instead
+of swallowing it, and its counts are measured rather than assumed. 48 bookings
+over a fortnight; the `NODE_ENV=production` refusal is untouched.
+
+**Names, not keys.** Packages, ticket tiers, bundles and add-ons all render by
+their config names; audit actions read as English; actors are Staff / Online /
+System rather than UUIDs; payment state is a chip worked out from the cents, so
+a part-paid booking says "Deposit paid" instead of a stale stored "processing".
+`/admin/config` now carries the tiers, bundles, add-on variants and buffers the
+UI needs to do that.
+
+**Honest capacity.** `peakAt` treats a package consuming `units: "all"` as
+holding the whole venue for its duration and buffers, so a private session
+reads 40/40 rather than 25/40. The overview's denominator is the busiest
+moment — "peak 7/40 at 17:00" — not a day's running total, and the week bars no
+longer colour the busiest day of the week as if it were at capacity.
+
+**Prices that are not real say so.** A `price_placeholder` flag on a package
+(new in the config schema) puts a "Placeholder" tag beside every figure it
+produces — panel, lists, reports, new-booking summary. Set on WellyPutt's three
+group packages, whose prices and deposits are still `TODO(verify)`.
+
+**Taking a booking.** The new-booking form offers a stepper per ticket tier
+plus the Family Pass compositions, sends `tickets`/`bundles` (it previously sent
+only guest counts, which the engine refuses for a ticket-priced package — so
+the venue's main product could not be booked at the desk at all), replaces the
+free-text start time with a slot picker fed by the real availability endpoint,
+and shows a live price beside the form.
+
+**The booking panel.** Actions are grouped into titled cards with the
+destructive one last. Payment method is a Cash / EFTPOS / Bank control; moving
+a booking picks from the free times on the chosen day; manual payment, refund
+and move each state what they will do and for how much before a Confirm. The
+cancel preview is itemised — paid, deposit kept, refundable, refund — instead
+of the contradictory "the policy refunds 100%, so $0.00 goes back".
+
+**Calendar.** Exclusive bookings span the full column in their own style;
+closures draw above bookings with a readable label; a colour legend sits in the
+header; the off-brand purple is gone; more than three overlapping bookings
+collapse to a `+N` chip that opens the day; cancelled and expired bookings no
+longer take up lanes; tablets open on Day view.
+
+**Polish.** The venue's accent and name come from a generated `/admin/brand.css`
+so sign-in is branded on first paint with no blue flash; the sign-in field is
+"Staff access key"; the theme toggle is a sun/moon icon; the duplicate Calendar
+button is gone from the Calendar page; every action catches its own failure
+into one replaceable line; removing a closure asks first. The run sheet carries
+customer name, phone and arrival status, and printing the Reports page prints
+the run sheet without the takings.
+
+**Bug fixed in passing:** creating a closure converted the typed time with
+`new Date()`, i.e. in the *browser's* zone, so a block drawn from another
+timezone landed hours out (hard rule 3). It now converts through the venue's
+zone; verified against luxon every half hour across both DST weekends in three
+zones, 1726/1728 agreeing (the two are the repeated hour at the end of NZ
+daylight saving, documented at the function).
+
+### Still to do
+
+**Before the demo** — nothing known. `npm run check` is green at 405 tests, the
+screenshots in `docs/screenshots/wellyputt/admin/` were taken from the seeded
+database and reviewed, and a Family Pass walk-in booked through the admin
+prices at $66.
+
+**Before production**
+- **Nothing stops two venues sharing one database.** The fix is to store the
+  venue slug in the database and refuse to boot when it does not match
+  `VENUE_SLUG`. Today the separation is a deployment convention only, and if it
+  is ever broken customer details leak between venues and a whole-venue closure
+  shuts every venue.
+- **Cancel-then-refund is not atomic** (`routes/admin.js`): the booking is
+  cancelled, then the refund runs separately, so a refund failure leaves a
+  cancelled booking and an error on screen.
+- **Blocks do not check existing bookings** and accept any `resource_key`; the
+  seed works around this by placing its closure in a clear window.
+- **No stale-response guard on the calendar**: stepping ‹ › quickly can render
+  an older range last.
+- **Accessibility**: the side panel does not trap or return focus, sortable
+  headers are not keyboard-reachable and carry no `aria-sort`, and calendar
+  state is conveyed by colour plus text but not by shape.
+- Hard-coded `$` and browser locale rather than the venue's currency and
+  locale; page size fixed at 50; calendar fallback hours duplicated on both
+  sides.
+- The `zod` advisory (D11.2) still stands.
+
+**Asked for but not built**
+- Group pipeline, no-show rate, revenue trend chart, a Payments tab, per-room
+  calendar rows, Reviews — all recorded as LATER in the reviews.
+- Guest checkout (D11.4 note) is still unapproved and unbuilt.
+
+### Gate note
+
+`npm run check` parses `npm audit --json` and fails on any high/critical
+advisory **not** on an explicit accepted list. One entry is accepted:
+`zod <4.6.6` (GHSA-mrhx-c7xc-m3w5), because the only fix is a zod 3→4 major
+migration across every schema. Nothing is deployed (no release tags,
+`deploy.sh` never run against a host, `dist/*.tgz` are stale local artifacts),
+so live exposure is nil. **Revisit before the first deployment** — DECISIONS
+**D11.2**.
+
+---
+
 ## Open items / blockers
 
 **Not verified against any real service (fakes only):** Stripe (PaymentIntents, Payment Element, Afterpay, webhooks beyond signature-rejection with a dummy key), Twilio (SMS and status callbacks), SMTP email, Firebase (sign-in popup, token verification and revocation), Cloudflare Turnstile. API shapes were checked against current vendor docs where noted in DECISIONS (D4.3, D5.x), but no real test-mode call was made.

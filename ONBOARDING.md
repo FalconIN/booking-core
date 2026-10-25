@@ -38,7 +38,7 @@ Research the brand, then write **three clearly different directions** in `venues
 
 ## 6. Check it by eye and by test
 
-- Screenshots at 390 / 768 / 1440 px of every site page and every flow step; look at them yourself and fix anything generic, cramped or off-brand (`tests/e2e/wonderworld-site.test.js` shows the pattern).
+- Screenshots at 390 / 768 / 1440 px of every site page and every flow step; look at them yourself and fix anything generic, cramped or off-brand (see `tests/e2e/`).
 - Interaction tests, the contrast check (`node scripts/theme-contrast.mjs`), and performance numbers (LCP < 2.5 s, CLS < 0.1, JS < 150 KB gzip) on a throttled run.
 
 ## 7. Seed and demo

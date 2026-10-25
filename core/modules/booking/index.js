@@ -18,23 +18,25 @@ import { withTransaction, lockResourcesInOrder } from '../../lib/db.js';
 import { resolveConsumption, bufferedRange, assertCapacityAvailable } from './capacity.js';
 import { lazilyExpireHolds } from './holds.js';
 import { transition } from './state-machine.js';
-import { findOrCreateCustomerByAuthUid, createWalkInCustomer, getCustomerById } from '../customers/index.js';
+import { findOrCreateCustomerByAuthUid, createWalkInCustomer, getCustomerById, updateOwnProfile } from '../customers/index.js';
 import { checkRateLimit, buildRateLimitTiers } from '../../api/middleware/rate-limit.js';
 
 const SOURCES = ['web', 'admin', 'import'];
 const REF_COLLISION_RETRIES = 5;
 
-async function resolveCustomer(pool, input, actor) {
+// `db` is a pool or a transaction client; createBooking passes its client so a
+// customer created for a booking is rolled back with it.
+async function resolveCustomer(db, input, actor) {
   if (input.source === 'web') {
-    return findOrCreateCustomerByAuthUid(pool, { authUid: actor.uid, email: actor.email ?? null });
+    return findOrCreateCustomerByAuthUid(db, { authUid: actor.uid, email: actor.email ?? null });
   }
   if (input.customerId) {
-    const customer = await getCustomerById(pool, input.customerId);
+    const customer = await getCustomerById(db, input.customerId);
     if (!customer) throw badRequest(`unknown customerId "${input.customerId}"`);
     return customer;
   }
   if (input.customer) {
-    return createWalkInCustomer(pool, input.customer);
+    return createWalkInCustomer(db, input.customer);
   }
   throw badRequest(`${input.source} bookings require either customerId or customer details`);
 }
@@ -65,7 +67,7 @@ export async function createBooking(pool, ctx, input, actor) {
   // Re-price server-side from config — the client never supplies a price
   // that matters (hard rule 12). This also validates guest counts (bug 16)
   // regardless of what widget the client used to collect them.
-  const priced = price(config, { packageKey: input.packageKey, guests: input.guests, addons: input.addons });
+  const priced = price(config, { packageKey: input.packageKey, guests: input.guests, tickets: input.tickets, bundles: input.bundles, addons: input.addons });
 
   // Import (BUILD.md 8.8) brings historical bookings from a previous system:
   // they may be in the past or off this venue's current slot grid, so only
@@ -80,13 +82,19 @@ export async function createBooking(pool, ctx, input, actor) {
   const requirements = resolveConsumption(config, pkg, priced.guests.total);
   const range = bufferedRange(startsAtUtc, endsAtUtc, pkg.buffer_before_min, pkg.buffer_after_min, time);
 
-  const customer = await resolveCustomer(pool, input, actor);
   const resourceKeysToLock = requirements.map((r) => r.resourceKey);
 
   return withTransaction(pool, async (client) => {
     await lockResourcesInOrder(client, resourceKeysToLock);
     await lazilyExpireHolds(client, time);
     await assertCapacityAvailable(client, { requirements, range });
+
+    // Resolved INSIDE the transaction, and only once the slot is known to be
+    // available: an admin or walk-in booking creates a customer row, and doing
+    // that outside meant every failed attempt (a taken slot, most often) left
+    // an orphan customer holding that person's name, email and phone for a
+    // booking that never existed.
+    const customer = await resolveCustomer(client, input, actor);
 
     const bookingId = newId();
     const holdExpiresAt = input.noExpiry ? null : time.addMinutes(time.now(), config.payments.hold_minutes);
@@ -178,9 +186,11 @@ export async function requestHold(pool, ctx, input, actor, context = {}) {
   if (!input.idempotencyKey) throw badRequest('idempotencyKey is required');
 
   const requestHash = hashRequestBody(input);
+  // Scoped per customer: one customer's key can never replay another's cached response.
+  const idemScope = `bookings:${actor.uid}`;
   const existingIdem = await pool.query(
     'SELECT request_hash, response FROM idempotency_keys WHERE scope = $1 AND key = $2',
-    ['bookings', input.idempotencyKey]
+    [idemScope, input.idempotencyKey]
   );
   if (existingIdem.rows.length > 0) {
     if (existingIdem.rows[0].request_hash !== requestHash) {
@@ -189,7 +199,8 @@ export async function requestHold(pool, ctx, input, actor, context = {}) {
     return existingIdem.rows[0].response;
   }
 
-  const customer = await findOrCreateCustomerByAuthUid(pool, { authUid: actor.uid, email: actor.email ?? null });
+  let customer = await findOrCreateCustomerByAuthUid(pool, { authUid: actor.uid, email: actor.email ?? null });
+  if (input.customer) customer = await updateOwnProfile(pool, customer.id, input.customer);
 
   const resumable = await pool.query(
     `SELECT * FROM bookings
@@ -225,7 +236,7 @@ export async function requestHold(pool, ctx, input, actor, context = {}) {
   await pool.query(
     `INSERT INTO idempotency_keys (scope, key, request_hash, response) VALUES ($1, $2, $3, $4)
      ON CONFLICT (scope, key) DO NOTHING`,
-    ['bookings', input.idempotencyKey, requestHash, JSON.stringify(result)]
+    [idemScope, input.idempotencyKey, requestHash, JSON.stringify(result)]
   );
   return result;
 }
@@ -238,6 +249,17 @@ export async function requestHold(pool, ctx, input, actor, context = {}) {
 // can run it inside the SAME transaction as its own webhook/payment-row
 // writes: the booking confirmation and the payment that caused it must
 // commit together or not at all.
+
+// The one place that decides what `payment_status` a given amount means, so
+// the Stripe path, the manual path and the late-payment path can never drift
+// apart again. 'partially_paid' is the deposit case: real money has arrived
+// and more is owed (migration 0006). It is deliberately NOT 'processing',
+// which means an intent is in flight.
+export function paymentStatusFor(paidCents, totalCents) {
+  if (paidCents >= totalCents) return 'paid';
+  if (paidCents > 0) return 'partially_paid';
+  return 'unpaid';
+}
 
 // Idempotent: a replayed payment_intent.succeeded for an already-confirmed
 // booking (same paid amount) is a safe no-op, not an error — webhook
@@ -254,11 +276,16 @@ export async function confirmBookingForPayment(client, bookingId, { paidCents })
     transition(booking.state, 'CONFIRM'); // throws ILLEGAL_TRANSITION if this booking can't be confirmed from here
   }
 
+  // A deposit confirms the booking but does NOT settle it: saying 'paid' here
+  // told the admin the booking was square while the balance was outstanding,
+  // and locked the customer out of paying it (createOrReuseIntent refuses a
+  // paid booking). The state is still 'confirmed' — a deposit booking is a
+  // real booking — only the money status differs.
   const { rows: updated } = await client.query(
-    `UPDATE bookings SET state = 'confirmed', payment_status = 'paid', paid_cents = $1,
+    `UPDATE bookings SET state = 'confirmed', payment_status = $1, paid_cents = $2,
         confirmed_at = COALESCE(confirmed_at, now()), updated_at = now(), version = version + 1
-      WHERE id = $2 RETURNING *`,
-    [paidCents, bookingId]
+      WHERE id = $3 RETURNING *`,
+    [paymentStatusFor(paidCents, booking.total_cents), paidCents, bookingId]
   );
   return updated[0];
 }
@@ -324,7 +351,10 @@ export async function applyManualPayment(client, bookingId, amountCents) {
     return updated[0];
   }
 
-  const paymentStatus = fullyPaid ? 'paid' : newPaid > 0 ? 'processing' : booking.payment_status;
+  // A part-payment is 'partially_paid', not 'processing': the money is here,
+  // it is simply not all of it. 'processing' is reserved for an intent in
+  // flight (an Afterpay redirect), which is a different thing entirely.
+  const paymentStatus = newPaid > 0 ? paymentStatusFor(newPaid, booking.total_cents) : booking.payment_status;
   const { rows: updated } = await client.query(
     `UPDATE bookings SET paid_cents = $1, payment_status = $2, updated_at = now(), version = version + 1 WHERE id = $3 RETURNING *`,
     [newPaid, paymentStatus, bookingId]
@@ -406,10 +436,10 @@ export async function confirmOrReleaseLatePayment(pool, ctx, bookingId, { paidCe
       // just above it, inside this same transaction, is what makes it safe.
       await client.query('UPDATE booking_consumption SET active = true WHERE booking_id = $1', [bookingId]);
       const { rows: confirmedRows } = await client.query(
-        `UPDATE bookings SET state = 'confirmed', payment_status = 'paid', paid_cents = $1,
+        `UPDATE bookings SET state = 'confirmed', payment_status = $1, paid_cents = $2,
             confirmed_at = COALESCE(confirmed_at, now()), updated_at = now(), version = version + 1
-          WHERE id = $2 RETURNING *`,
-        [paidCents, bookingId]
+          WHERE id = $3 RETURNING *`,
+        [paymentStatusFor(paidCents, booking.total_cents), paidCents, bookingId]
       );
       return { outcome: 'confirmed', booking: confirmedRows[0] };
     }
@@ -422,9 +452,9 @@ export async function confirmOrReleaseLatePayment(pool, ctx, bookingId, { paidCe
     // against a booking that was never paid.
     await client.query(
       `UPDATE bookings SET state = CASE WHEN state = 'held' THEN 'expired' ELSE state END,
-          paid_cents = $2, payment_status = 'paid', updated_at = now(), version = version + 1
+          paid_cents = $2, payment_status = $3, updated_at = now(), version = version + 1
         WHERE id = $1`,
-      [bookingId, paidCents]
+      [bookingId, paidCents, paymentStatusFor(paidCents, booking.total_cents)]
     );
     const { rows: finalRows } = await client.query('SELECT * FROM bookings WHERE id = $1', [bookingId]);
     return { outcome: 'refund_required', booking: finalRows[0] };
@@ -492,6 +522,40 @@ async function reconstructAddonSelections(clientOrPool, bookingId) {
   return [...byAddon.entries()].map(([addonKey, variants]) => ({ addonKey, variants }));
 }
 
+// Ticket-tier bookings have no booking_items rows for their tickets (those are
+// addon-only), so an edit rebuilds the selection from the stored pricing
+// snapshot — the same place the money came from. Returns null for every other
+// pricing model, whose selection is just the guest counts.
+function reconstructTicketSelection(before) {
+  const lines = before.pricing_snapshot?.lines ?? [];
+  const ticketLines = lines.filter((l) => l.kind === 'ticket');
+  if (ticketLines.length === 0) return null;
+  return {
+    tickets: ticketLines.filter((l) => l.composition_index === undefined).map((l) => ({ tierKey: l.key, quantity: l.quantity })),
+    bundles: ticketLines.filter((l) => l.composition_index !== undefined).map((l) => ({ bundleKey: l.key, compositionIndex: l.composition_index, quantity: l.quantity })),
+  };
+}
+
+// What an edit should ask for (or give back) ONLINE, given what the booking
+// has already taken.
+//
+// The old rule was `new total - paid`, which was right only while every
+// confirmed booking had paid its total in full. Two things break that: a
+// deposit, where the balance is due later and is not this edit's business,
+// and collect-on-arrival add-ons, which are in `total_cents` but were never
+// charged online. Measuring those against the total made an edit that did not
+// change the price demand the entire outstanding balance.
+//
+// So: a booking that still owes money is squared against what the re-priced
+// booking asks for online now; one that is already settled in full is squared
+// against the new total, so a genuine price rise or drop still charges or
+// refunds the difference.
+function onlineDeltaCents(before, priced) {
+  const settledInFull = before.paid_cents >= before.total_cents;
+  const dueNowCents = settledInFull ? priced.total_cents : priced.charge_now_cents;
+  return dueNowCents - before.paid_cents;
+}
+
 // Read-only preview — no locks, no writes. Capacity could theoretically
 // change between this call and a real editBooking/moveBooking, which is an
 // acceptable, inherent property of any "quote" (the real edit re-checks
@@ -518,9 +582,16 @@ export async function quoteEdit(pool, ctx, bookingId, changes, actor) {
   if (!pkg) throw badRequest(`unknown package key "${packageKey}"`);
   const guests = changes.guests ?? { adults: before.guests_total - before.guests_children, children: before.guests_children };
   const addons = changes.addons ?? (await reconstructAddonSelections(pool, bookingId));
+  const prior = reconstructTicketSelection(before);
 
-  const priced = price(ctx.config, { packageKey, guests, addons });
-  const deltaCents = priced.total_cents - before.paid_cents;
+  const priced = price(ctx.config, {
+    packageKey,
+    guests,
+    tickets: changes.tickets ?? prior?.tickets,
+    bundles: changes.bundles ?? prior?.bundles,
+    addons,
+  });
+  const deltaCents = onlineDeltaCents(before, priced);
   return { newTotalCents: priced.total_cents, deltaCents, requiresPayment: deltaCents > 0, refundCents: deltaCents < 0 ? -deltaCents : 0 };
 }
 
@@ -554,8 +625,15 @@ async function performEdit(pool, ctx, bookingId, changes, actor, { requireCutoff
     const localDate = changes.localDate ?? formatLocalDate(before.local_date);
     const localStart = changes.localStart ?? formatLocalTime(before.local_start);
     const addons = changes.addons ?? (await reconstructAddonSelections(client, bookingId));
+    const prior = reconstructTicketSelection(before);
 
-    const priced = price(config, { packageKey, guests, addons });
+    const priced = price(config, {
+      packageKey,
+      guests,
+      tickets: changes.tickets ?? prior?.tickets,
+      bundles: changes.bundles ?? prior?.bundles,
+      addons,
+    });
     const offerable = isSlotOfferable({ config, packageKey, localDate, localStart, time });
     if (!offerable) throw conflict('SLOT_UNAVAILABLE', `"${packageKey}" is not offered at ${localDate} ${localStart}`);
 
@@ -594,7 +672,7 @@ async function performEdit(pool, ctx, bookingId, changes, actor, { requireCutoff
     // against the old total_cents. total_cents itself always reflects the
     // real new price (accurate reporting/revenue), even when waiveDelta
     // means the caller won't actually charge or refund that difference.
-    const rawDeltaCents = priced.total_cents - before.paid_cents;
+    const rawDeltaCents = onlineDeltaCents(before, priced);
     const deltaCents = waiveDelta ? 0 : rawDeltaCents;
 
     const { rows: updatedRows } = await client.query(
@@ -642,8 +720,24 @@ export async function quoteCancel(pool, ctx, bookingId, actor) {
   await assertOwnsBookingOrAdmin(pool, booking, actor);
   const hoursBeforeStart = ctx.time.diffMinutes(booking.starts_at, ctx.time.now()) / 60;
   const percent = refundPercentForHours(ctx.config.policies.refund, hoursBeforeStart);
-  const refundCents = Math.round((booking.paid_cents * percent) / 100);
-  return { hoursBeforeStart, percent, refundCents };
+  const refundCents = refundableFor(booking, percent);
+  return { hoursBeforeStart, percent, refundCents, nonRefundableDepositCents: withheldDeposit(booking) };
+}
+
+// A non-refundable deposit is money the venue keeps whatever the policy says,
+// because the slot could not be resold at short notice. It is withheld from the
+// refund rather than changing the policy percentage, so a 100% refund of a
+// deposit booking still returns everything ABOVE the deposit.
+function withheldDeposit(booking) {
+  const snap = booking.pricing_snapshot ?? {};
+  if (!snap.deposit_non_refundable || !snap.deposit_cents) return 0;
+  return Math.min(snap.deposit_cents, booking.paid_cents);
+}
+
+function refundableFor(booking, percent) {
+  const withheld = withheldDeposit(booking);
+  const refundable = Math.max(0, booking.paid_cents - withheld);
+  return Math.round((refundable * percent) / 100);
 }
 
 // Customer cancel applies the refund policy exactly; admin cancel may
@@ -662,7 +756,9 @@ export async function cancelBooking(pool, ctx, bookingId, actor, { reason = null
 
     const hoursBeforeStart = ctx.time.diffMinutes(before.starts_at, ctx.time.now()) / 60;
     const percent = refundPercentForHours(ctx.config.policies.refund, hoursBeforeStart);
-    const policyAmountCents = Math.round((before.paid_cents * percent) / 100);
+    // Withholds a non-refundable deposit; identical to the full paid amount
+    // for every booking that does not have one.
+    const policyAmountCents = refundableFor(before, percent);
 
     await assertOwnsBookingOrAdmin(client, before, actor);
 
@@ -727,7 +823,7 @@ export async function listAvailability(pool, ctx, { packageKey, localDate, guest
   const { config, time } = ctx;
   const pkg = getPackage(config, packageKey);
   if (!pkg) throw badRequest(`unknown package key "${packageKey}"`);
-  const slots = listSlotsForWeekday(config, packageKey, time.localWeekday(localDate));
+  const slots = listSlotsForWeekday(config, packageKey, time.localWeekday(localDate), localDate);
   const out = [];
   for (const localStart of slots) {
     if (!isSlotOfferable({ config, packageKey, localDate, localStart, time })) continue;
@@ -776,6 +872,40 @@ export async function correctPaidCents(pool, bookingId, paidCents, actor) {
       [paidCents, bookingId]
     );
     await writeAudit(client, { actorId: actor.uid, actorRole: actor.role, action: 'paid_cents_reconciled', entity: 'bookings', entityId: bookingId, before: { paid_cents: before.paid_cents }, after: { paid_cents: paidCents } });
+    return updated[0];
+  });
+}
+
+// Front desk: confirm a held booking without online payment (a phone booking the
+// customer will pay for on arrival, or one the venue is happy to hold). The hold
+// timer is cleared so it can never expire out from under the customer. Audit-logged.
+export async function confirmBookingByStaff(pool, bookingId, actor) {
+  return withTransaction(pool, async (client) => {
+    const { rows } = await client.query('SELECT * FROM bookings WHERE id = $1 FOR UPDATE', [bookingId]);
+    const before = rows[0];
+    if (!before) throw notFound('booking not found');
+    const nextState = transition(before.state, 'CONFIRM');
+    const { rows: updated } = await client.query(
+      `UPDATE bookings SET state = $1, hold_expires_at = NULL, confirmed_at = COALESCE(confirmed_at, now()), updated_at = now(), version = version + 1 WHERE id = $2 RETURNING *`,
+      [nextState, bookingId]
+    );
+    await writeAudit(client, { actorId: actor.uid, actorRole: actor.role, action: 'booking_confirmed_by_staff', entity: 'bookings', entityId: bookingId, before, after: updated[0] });
+    return updated[0];
+  });
+}
+
+// Front desk: the party has arrived. Idempotent (a second tap keeps the first arrival time).
+export async function markArrived(pool, bookingId, actor) {
+  return withTransaction(pool, async (client) => {
+    const { rows } = await client.query('SELECT * FROM bookings WHERE id = $1 FOR UPDATE', [bookingId]);
+    const before = rows[0];
+    if (!before) throw notFound('booking not found');
+    if (before.state !== 'confirmed') {
+      throw new AppError(ErrorCodes.ILLEGAL_TRANSITION, `only a confirmed booking can be marked arrived (this one is "${before.state}")`, { status: 409 });
+    }
+    if (before.arrived_at) return before;
+    const { rows: updated } = await client.query('UPDATE bookings SET arrived_at = now(), updated_at = now(), version = version + 1 WHERE id = $1 RETURNING *', [bookingId]);
+    await writeAudit(client, { actorId: actor.uid, actorRole: actor.role, action: 'booking_marked_arrived', entity: 'bookings', entityId: bookingId, before: { arrived_at: null }, after: { arrived_at: updated[0].arrived_at } });
     return updated[0];
   });
 }

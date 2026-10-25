@@ -36,7 +36,7 @@ export function getPublicConfig(config) {
     payments: config.payments,
     policies: config.policies,
     notifications: { sms: config.notifications.sms, email: config.notifications.email, reminder_hours_before: config.notifications.reminder_hours_before },
-    theme: config.theme,
+    branding: config.branding ?? null,
   };
 }
 

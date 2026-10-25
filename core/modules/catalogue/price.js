@@ -36,6 +36,91 @@ function basePackagePrice(pkg, guests) {
   return base;
 }
 
+// A short, stable label for which composition of a bundle was bought, e.g.
+// "2 adult + 2 kid". It goes in the line so the pricing snapshot records what
+// the customer actually chose, not just that they bought "a Family Pass".
+const compositionLabel = (composition) =>
+  Object.entries(composition)
+    .map(([tierKey, count]) => `${count} ${tierKey}`)
+    .join(' + ');
+
+// `ticket_tiers`: price the chosen tickets and bundles, and DERIVE the
+// adult/child guest split from them. Returns lines plus the derived guests, so
+// the rest of the engine (capacity, limits, run sheets) is unchanged.
+function priceTicketSelection(pkg, selection) {
+  const { tiers, bundles = [] } = pkg.pricing;
+  const tierByKey = new Map(tiers.map((t) => [t.key, t]));
+  const bundleByKey = new Map(bundles.map((b) => [b.key, b]));
+
+  const ticketEntries = selection.tickets ?? [];
+  const bundleEntries = selection.bundles ?? [];
+  if (ticketEntries.length === 0 && bundleEntries.length === 0) {
+    throw badRequest(`package "${pkg.key}" is priced by ticket type — choose at least one ticket`);
+  }
+
+  const lines = [];
+  let adults = 0;
+  let children = 0;
+
+  const addGuests = (tier, count) => {
+    if (tier.counts_as === 'adult') adults += count;
+    else children += count;
+  };
+
+  for (const entry of ticketEntries) {
+    const tier = tierByKey.get(entry.tierKey);
+    if (!tier) throw badRequest(`unknown ticket tier "${entry.tierKey}" for package "${pkg.key}"`);
+    if (!Number.isInteger(entry.quantity) || entry.quantity <= 0) {
+      throw badRequest(`ticket "${entry.tierKey}" quantity must be a positive integer`);
+    }
+    addGuests(tier, entry.quantity);
+    lines.push({
+      kind: 'ticket',
+      key: tier.key,
+      variantKey: null,
+      quantity: entry.quantity,
+      unit_price_cents: tier.price_cents,
+      line_total_cents: multiplyCents(tier.price_cents, entry.quantity),
+      charge_at: 'checkout',
+    });
+  }
+
+  for (const entry of bundleEntries) {
+    const bundle = bundleByKey.get(entry.bundleKey);
+    if (!bundle) throw badRequest(`unknown ticket bundle "${entry.bundleKey}" for package "${pkg.key}"`);
+    if (!Number.isInteger(entry.quantity) || entry.quantity <= 0) {
+      throw badRequest(`bundle "${entry.bundleKey}" quantity must be a positive integer`);
+    }
+    const index = entry.compositionIndex ?? 0;
+    if (!Number.isInteger(index) || index < 0 || index >= bundle.compositions.length) {
+      throw badRequest(`bundle "${bundle.key}" has no composition ${index}`);
+    }
+    const composition = bundle.compositions[index];
+    for (const [tierKey, count] of Object.entries(composition)) {
+      // Validated at boot, so the tier always exists here.
+      addGuests(tierByKey.get(tierKey), count * entry.quantity);
+    }
+    lines.push({
+      kind: 'ticket',
+      key: bundle.key,
+      variantKey: compositionLabel(composition),
+      // Kept so an edit can rebuild the exact selection from the snapshot:
+      // the label is for humans, the index is the identity.
+      composition_index: index,
+      quantity: entry.quantity,
+      unit_price_cents: bundle.price_cents,
+      line_total_cents: multiplyCents(bundle.price_cents, entry.quantity),
+      charge_at: 'checkout',
+    });
+  }
+
+  const total = adults + children;
+  if (total < pkg.guests.min || total > pkg.guests.max) {
+    throw badRequest(`guest count ${total} is outside package limits (${pkg.guests.min}-${pkg.guests.max})`);
+  }
+  return { lines, guests: { adults, children, total } };
+}
+
 function validateGuests(pkg, guestsInput) {
   const adults = guestsInput?.adults;
   const children = guestsInput?.children ?? 0;
@@ -97,26 +182,46 @@ function priceAddonSelections(config, pkg, addonSelections) {
   return lines;
 }
 
-// selection: { packageKey, guests: { adults, children }, addons?: [{ addonKey, selectionQuantity?, variants: [{ variantKey, quantity }] }] }
+// selection: {
+//   packageKey,
+//   guests: { adults, children },            // every model EXCEPT ticket_tiers
+//   tickets?: [{ tierKey, quantity }],       // ticket_tiers only
+//   bundles?: [{ bundleKey, compositionIndex?, quantity }], // ticket_tiers only
+//   addons?: [{ addonKey, selectionQuantity?, variants: [{ variantKey, quantity }] }],
+// }
+// For ticket_tiers the guest split is derived from tickets/bundles and any
+// client-supplied `guests` is ignored, so the two can never disagree.
 export function price(config, selection) {
   const pkg = config.packages.find((p) => p.key === selection.packageKey);
   if (!pkg) throw badRequest(`unknown package key "${selection.packageKey}"`);
 
-  const guests = validateGuests(pkg, selection.guests);
-
-  const packageBaseCents = basePackagePrice(pkg, guests);
-  const packageLine = {
-    kind: 'package',
-    key: pkg.key,
-    variantKey: null,
-    quantity: 1,
-    unit_price_cents: packageBaseCents,
-    line_total_cents: packageBaseCents,
-    charge_at: 'checkout', // the package base price is always part of the online total
-  };
+  // Ticket-tier packages derive their guest split from the tickets chosen and
+  // emit one line per tier/bundle instead of a single package line. Every other
+  // model keeps its exact previous behaviour.
+  let guests;
+  let baseLines;
+  if (pkg.pricing.model === 'ticket_tiers') {
+    const ticketed = priceTicketSelection(pkg, selection);
+    guests = ticketed.guests;
+    baseLines = ticketed.lines;
+  } else {
+    guests = validateGuests(pkg, selection.guests);
+    const packageBaseCents = basePackagePrice(pkg, guests);
+    baseLines = [
+      {
+        kind: 'package',
+        key: pkg.key,
+        variantKey: null,
+        quantity: 1,
+        unit_price_cents: packageBaseCents,
+        line_total_cents: packageBaseCents,
+        charge_at: 'checkout', // the package base price is always part of the online total
+      },
+    ];
+  }
 
   const addonLines = priceAddonSelections(config, pkg, selection.addons);
-  const lines = [packageLine, ...addonLines];
+  const lines = [...baseLines, ...addonLines];
 
   const checkoutLines = lines.filter((l) => l.charge_at !== 'arrival');
   const arrivalLines = lines.filter((l) => l.charge_at === 'arrival');
@@ -139,6 +244,20 @@ export function price(config, selection) {
   const subtotalCents = addCents(checkoutSubtotalCents, collectOnArrivalCents);
   const totalCents = prices_include_tax ? subtotalCents : addCents(subtotalCents, taxCents);
 
+  // A deposit changes ONLY what is taken online now. The booking's total, its
+  // lines and its tax are unchanged, and the remainder is recorded as owing so
+  // the admin and the customer both see the same two numbers.
+  const fullChargeNowCents = chargeNowCents;
+  let depositCents = null;
+  if (pkg.deposit) {
+    depositCents = pkg.deposit.fixed_cents ?? Math.round((fullChargeNowCents * pkg.deposit.percent) / 100);
+    if (pkg.deposit.min_cents !== undefined) depositCents = Math.max(depositCents, pkg.deposit.min_cents);
+    // Never ask for more than the booking is worth.
+    depositCents = Math.min(depositCents, fullChargeNowCents);
+    chargeNowCents = depositCents;
+  }
+  const balanceOwingCents = fullChargeNowCents - chargeNowCents;
+
   return {
     lines,
     guests,
@@ -147,5 +266,10 @@ export function price(config, selection) {
     total_cents: totalCents,
     charge_now_cents: chargeNowCents,
     collect_on_arrival_cents: collectOnArrivalCents,
+    // null when the package takes full payment, so existing venues' snapshots
+    // keep exactly the shape they had.
+    deposit_cents: depositCents,
+    deposit_non_refundable: pkg.deposit ? pkg.deposit.non_refundable === true : null,
+    balance_owing_cents: balanceOwingCents,
   };
 }

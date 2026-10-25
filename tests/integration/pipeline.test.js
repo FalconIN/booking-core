@@ -28,7 +28,15 @@ before(async () => {
   await pool.query("DELETE FROM rate_limits WHERE bucket LIKE '%pipelinetest%'");
 
   const authAdapter = createDevAuthAdapter({ nodeEnv: 'test' });
-  const rateLimitTiers = buildRateLimitTiers({ global: { windowSec: 60, limit: 3 } });
+  // The auth-failure throttle is keyed on the client IP alone, so every test
+  // file that provokes a 401 shares one bucket on 127.0.0.1. This file asserts
+  // on 401 and 403 bodies, which a shared throttle would turn into 429s, so it
+  // raises the auth tier out of the way the same way tests/helpers/admin-app.js
+  // does. Rate limiting itself is still exercised, on its own isolated bucket.
+  const rateLimitTiers = buildRateLimitTiers({
+    global: { windowSec: 60, limit: 3 },
+    auth: { windowSec: 60, limit: 10000 },
+  });
   const routerFactory = createRouterFactory({ pool, authAdapter, rateLimitTiers });
 
   routerFactory.get('/public-echo', { auth: 'public', rateLimitTier: 'admin', rateLimitIdentify: () => 'pipelinetest:public' }, (req, res) => {

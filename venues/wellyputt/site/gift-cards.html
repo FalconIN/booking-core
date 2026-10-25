@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gift Cards | WellyPutt Mini Golf</title>
+    <meta name="description" content="Give someone a round at WellyPutt. Delivered by email, instantly or on the day you choose." />
+    <link rel="stylesheet" href="/theme/tokens.css" />
+    <link rel="stylesheet" href="/css/main.css" />
+  </head>
+  <body data-page="gift">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header id="site-header"></header>
+
+    <main id="main">
+      <section class="section">
+        <div class="wrap">
+          <div class="split reveal" style="margin-bottom:clamp(28px,4vw,48px)">
+            <div>
+              <p class="eyebrow">Gift cards</p>
+              <h1 class="h-xl">Give someone a round.</h1>
+              <p class="lead mt-s">Delivered by email, instantly or on the day you choose. Valid for 12 months.</p>
+            </div>
+            <div class="split__media"><img id="giftHero" src="" alt="Two people laughing at WellyPutt" loading="lazy" /></div>
+          </div>
+
+          <div class="gift-layout">
+            <div class="gift-steps">
+              <!-- Step 1 -->
+              <div class="gift-step is-open" data-step="1">
+                <div class="gift-step__head"><span class="gift-step__n">1</span><h3>Pick a gift</h3></div>
+                <div class="gift-step__summary"><span id="sum1"></span><button class="change" data-change="1">Change</button></div>
+                <div class="gift-step__body">
+                  <div class="gift-options" id="giftOptions"></div>
+                  <div class="field mt-m hidden" id="customWrap">
+                    <label for="customAmt">Custom amount (NZD, min $18)</label>
+                    <input type="number" id="customAmt" min="18" step="1" value="30" />
+                  </div>
+                  <button class="btn btn--primary mt-m" data-adv="1" disabled id="s1next">Buy this gift</button>
+                </div>
+              </div>
+              <!-- Step 2 -->
+              <div class="gift-step hidden-step" data-step="2">
+                <div class="gift-step__head"><span class="gift-step__n">2</span><h3>Who's it for?</h3></div>
+                <div class="gift-step__summary"><span id="sum2"></span><button class="change" data-change="2">Change</button></div>
+                <div class="gift-step__body">
+                  <div class="gift-options" style="grid-template-columns:repeat(3,1fr)">
+                    <button class="gift-option" data-who="send"><span class="name">Send to someone</span></button>
+                    <button class="gift-option" data-who="print"><span class="name">Send to me to print</span></button>
+                    <button class="gift-option" data-who="self"><span class="name">It's for me</span></button>
+                  </div>
+                  <div id="recipientFields" class="hidden mt-m">
+                    <div class="field-row">
+                      <div class="field"><label for="rName">Recipient name</label><input id="rName" type="text" placeholder="Alex" /></div>
+                      <div class="field"><label for="rEmail">Recipient email</label><input id="rEmail" type="email" placeholder="alex@email.com" /></div>
+                    </div>
+                  </div>
+                  <button class="btn btn--primary mt-m" data-adv="2" disabled id="s2next">Continue</button>
+                </div>
+              </div>
+              <!-- Step 3 -->
+              <div class="gift-step hidden-step" data-step="3">
+                <div class="gift-step__head"><span class="gift-step__n">3</span><h3>Personalise <span class="muted" style="font-weight:400;font-size:0.85rem">(optional)</span></h3></div>
+                <div class="gift-step__summary"><span id="sum3"></span><button class="change" data-change="3">Change</button></div>
+                <div class="gift-step__body">
+                  <div class="field"><label for="msg">Message <span class="muted" id="msgCount">(0/200)</span></label><textarea id="msg" rows="3" maxlength="200" placeholder="Happy birthday! Let's see who's really best at mini golf."></textarea></div>
+                  <div class="field">
+                    <label>Delivery</label>
+                    <div class="gift-options" style="grid-template-columns:1fr 1fr">
+                      <button class="gift-option is-sel" data-deliver="now"><span class="name">Send now</span></button>
+                      <button class="gift-option" data-deliver="later"><span class="name">Pick a date</span></button>
+                    </div>
+                  </div>
+                  <div class="field-row hidden" id="deliverDate">
+                    <div class="field"><label for="dDate">Date</label><input id="dDate" type="date" /></div>
+                    <div class="field"><label for="dTime">Time</label><input id="dTime" type="time" value="09:00" /></div>
+                  </div>
+                  <button class="btn btn--primary mt-m" data-adv="3">Continue to payment</button>
+                </div>
+              </div>
+              <!-- Step 4 -->
+              <div class="gift-step hidden-step" data-step="4">
+                <div class="gift-step__head"><span class="gift-step__n">4</span><h3>Pay</h3></div>
+                <div class="gift-step__body">
+                  <div class="field-row">
+                    <div class="field"><label for="bName">Your name</label><input id="bName" type="text" placeholder="Sam" /></div>
+                    <div class="field"><label for="bEmail">Your email</label><input id="bEmail" type="email" placeholder="sam@email.com" /></div>
+                  </div>
+                  <div class="notice mt-s">Guest checkout · card payment is part of the next (booking) phase, so this is a mock.</div>
+                  <ul class="ticks" style="list-style:none;padding:0;margin:16px 0;display:flex;flex-direction:column;gap:8px;color:var(--muted);font-size:0.88rem">
+                    <li>✓ Valid for 12 months</li>
+                    <li>✓ One voucher per group booking</li>
+                    <li>✓ Must be applied before payment when booking</li>
+                  </ul>
+                  <button class="btn btn--primary btn--block" id="payBtn">Pay &amp; send gift</button>
+                  <p id="giftDone" class="callout mt-m hidden"><span>✓ Thanks! In the live site your voucher code and a "Book a round" link would be emailed now, and the recipient notified at the chosen time.</span></p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Summary -->
+            <aside class="gift-summary" id="giftSummary">
+              <button class="gift-summary__bar" id="sumBar" aria-expanded="false"><span id="sumBarLabel">Your gift · $0</span><span class="chev">▾</span></button>
+              <div class="gift-summary__content">
+                <h3 style="font-size:1.1rem">Your gift</h3>
+                <div style="margin:16px 0;border:1px solid var(--line);border-radius:4px;overflow:hidden">
+                  <div id="previewCard" style="background:var(--green-900);padding:22px;text-align:center">
+                    <img src="" id="previewLogo" alt="WellyPutt" style="height:40px;margin:0 auto 14px" />
+                    <div style="font-family:var(--font-head);font-weight:800;font-size:1.6rem;color:var(--lime)" id="previewAmt">$0</div>
+                    <div class="muted" style="font-size:0.85rem;margin-top:6px" id="previewTo">Gift card</div>
+                    <div style="font-size:0.9rem;margin-top:10px;font-style:italic" id="previewMsg"></div>
+                  </div>
+                </div>
+                <dl>
+                  <dt>Gift</dt><dd id="sumGift">Not chosen yet</dd>
+                  <dt>To</dt><dd id="sumTo">Not chosen yet</dd>
+                  <dt>Delivery</dt><dd id="sumDeliver">Send now</dd>
+                </dl>
+                <div class="total" style="display:flex;justify-content:space-between"><span>Total</span><span id="sumTotal">$0</span></div>
+                <p class="muted" style="font-size:0.78rem;margin-top:8px" id="sumGst">Includes GST</p>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer id="site-footer"></footer>
+    <script src="js/data.js" defer></script>
+    <script src="js/chrome.js" defer></script>
+    <script src="js/giftcards.js" defer></script>
+  </body>
+</html>
+

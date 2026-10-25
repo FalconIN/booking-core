@@ -26,6 +26,17 @@ export async function findOrCreateCustomerByAuthUid(pool, { authUid, email = nul
   return rows[0];
 }
 
+// Details the customer typed in the booking flow (name, phone, email). Phone is
+// normalised to E.164 and rejected if invalid (BUILD.md 8.4); blanks never
+// overwrite what we already hold.
+export async function updateOwnProfile(pool, id, { name = null, phone = null, email = null }) {
+  const { rows } = await pool.query(
+    `UPDATE customers SET name = COALESCE($2, name), phone_e164 = COALESCE($3, phone_e164), email = COALESCE($4, email) WHERE id = $1 RETURNING *`,
+    [id, name || null, phone ? normalisePhone(phone) : null, email || null]
+  );
+  return rows[0];
+}
+
 // Admin/phone/walk-in bookings (BUILD.md 8.2 "Admin-created bookings"): no
 // auth_uid exists to dedupe on, so this always creates a fresh profile.
 // Picking an existing customer by search is an admin-UI concern (8.6),
@@ -54,6 +65,11 @@ export async function createWalkInCustomer(pool, { email = null, phone = null, n
 
 export async function findCustomerByEmail(pool, email) {
   const { rows } = await pool.query('SELECT * FROM customers WHERE lower(email) = lower($1) AND anonymised_at IS NULL ORDER BY created_at LIMIT 1', [email]);
+  return rows[0] ?? null;
+}
+
+export async function findCustomerByAuthUid(pool, authUid) {
+  const { rows } = await pool.query('SELECT * FROM customers WHERE auth_uid = $1', [authUid]);
   return rows[0] ?? null;
 }
 

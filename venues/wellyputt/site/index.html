@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WellyPutt Mini Golf | You've never played mini golf like this</title>
+    <meta
+      name="description"
+      content="16 handmade holes of moving contraptions, themed on Wellington. Level 1, 5 Wigan St, Te Aro. Bookings and walk-ins welcome."
+    />
+    <link rel="stylesheet" href="/theme/tokens.css" />
+    <link rel="stylesheet" href="/css/main.css" />
+  </head>
+  <body data-page="home">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header id="site-header"></header>
+
+    <main id="main">
+      <!-- Hero -->
+      <section class="hero">
+        <div class="hero__media">
+          <img id="heroImg" src="" alt="A group cheering mid-game at WellyPutt" />
+        </div>
+        <div class="hero__inner">
+          <div class="wrap">
+            <h1 class="h-xl">You've never played mini golf like this.</h1>
+            <div class="hero__cta">
+              <a class="btn btn--primary" href="/app/">Book a round</a>
+              <a class="btn btn--ghost" href="groups.html">Plan a group booking</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Take the tour -->
+      <section class="section section--band">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <h2 class="h-lg">Take the tour.</h2>
+            <p class="lead">3 themed rooms. 16 holes. Zero boring ones.</p>
+          </div>
+
+          <div class="tour reveal" id="tour" tabindex="0" aria-label="Hole tour, use arrow keys to change hole">
+            <div class="tour__feature">
+              <div class="tour__photo" id="tourPhoto">
+                <img class="layer is-on" id="tourImgA" alt="" />
+                <img class="layer" id="tourImgB" alt="" />
+                <div class="ready-veil"></div>
+              </div>
+              <div class="tour__panel">
+                <div class="tour__anim" id="tourAnim">
+                  <span class="tag" id="tourTag"></span>
+                  <h3 id="tourName"></h3>
+                  <p id="tourDesc"></p>
+                </div>
+                <div class="tour__meta">
+                  <span class="tour__pos" id="tourPos"></span>
+                  <div class="tour__arrows">
+                    <button class="carousel__btn" id="tourPrev" aria-label="Previous hole"></button>
+                    <button class="carousel__btn" id="tourNext" aria-label="Next hole"></button>
+                  </div>
+                </div>
+                <a class="btn btn--primary tour__book hidden" id="tourBook" href="/app/">Book a round</a>
+              </div>
+            </div>
+            <div class="tour__thumbs" id="tourThumbs"></div>
+          </div>
+
+          <p class="mt-m"><a class="textlink" href="the-course.html">See the full course →</a></p>
+        </div>
+      </section>
+
+      <!-- Groups -->
+      <section class="section">
+        <div class="wrap">
+          <div class="split reveal">
+            <div>
+              <p class="eyebrow">Groups</p>
+              <h2 class="h-lg">Bringing the whole crew?</h2>
+              <ul class="ticks">
+                <li>Private sessions for large teams.</li>
+                <li>Reserved tables in the seating area for cake and catch-ups.</li>
+                <li>Open on our usually-closed Tue/Wed for private bookings.</li>
+              </ul>
+              <a class="btn btn--primary" href="groups.html">Plan a group booking</a>
+            </div>
+            <div class="split__media"><img id="groupsImg" src="" alt="A group relaxing in the WellyPutt seating area" /></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Reviews -->
+      <section class="section section--band">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <h2 class="h-lg"><span class="stars">★</span> 5.0 from 80 Google reviews</h2>
+            <p class="lead"><a class="textlink" href="https://www.google.com/maps/search/?api=1&amp;query=WellyPutt+Mini+Golf+Wellington" target="_blank" rel="noopener">Read all 80 reviews on Google →</a></p>
+          </div>
+        </div>
+        <div class="marquee reveal" id="reviewMarquee" aria-label="What people say">
+          <div class="marquee__track" id="reviewTrack"></div>
+        </div>
+      </section>
+
+      <!-- Handmade from the pre-loved -->
+      <section class="section">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <h2 class="h-lg">Handmade from the pre-loved.</h2>
+          </div>
+          <div class="bits reveal">
+            <div class="bit">
+              <span class="bit__icon" id="icoTimber"></span>
+              <h3 class="h-md" style="font-size:1.15rem">Reclaimed timber</h3>
+              <p class="muted">Structures built from the walls demolished in the fit-out, and timber from an old deck and roof.</p>
+            </div>
+            <div class="bit">
+              <span class="bit__icon" id="icoCard"></span>
+              <h3 class="h-md" style="font-size:1.15rem">Cardboard sets</h3>
+              <p class="muted">Tonnes of recycled paper and cardboard from local businesses. Even the construction sawdust went into the sculptures.</p>
+            </div>
+            <div class="bit">
+              <span class="bit__icon" id="icoBalls"></span>
+              <h3 class="h-md" style="font-size:1.15rem">Pre-loved golf balls</h3>
+              <p class="muted">A one-of-a-kind, 16-hole experience played with pre-loved golf balls.</p>
+            </div>
+          </div>
+          <p class="mt-m"><a class="textlink" href="about.html">Read our story →</a></p>
+        </div>
+      </section>
+
+      <!-- Socials -->
+      <section class="section section--band">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <p class="eyebrow">Follow along</p>
+            <h2 class="h-lg">Follow @WellyPuttMiniGolf</h2>
+          </div>
+          <div class="social-tiles reveal" id="socialTiles"></div>
+          <p class="mt-m"><a class="btn btn--ghost" id="followBtn" href="#" target="_blank" rel="noopener">Follow on Instagram</a></p>
+        </div>
+      </section>
+    </main>
+
+    <footer id="site-footer"></footer>
+
+    <script src="js/data.js?v=7" defer></script>
+    <script src="js/chrome.js?v=7" defer></script>
+    <script src="js/home.js?v=6" defer></script>
+  </body>
+</html>
+
+

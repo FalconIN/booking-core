@@ -1,0 +1,119 @@
+/* WellyPutt design tokens — "playful course, grown-up website".
+   Dark green base, lime as the ONLY primary action colour, pill buttons,
+   rounded cards, heavy headings, clean body text.
+
+   Corners (Kenan, 2026-10-25): buttons and tags are pills (999px, set on the
+   components themselves in css/main.css); cards, panels and photos are 16px.
+   The mock's original 10px token is retired — --radius is 16px here.
+
+   Fonts are self-hosted: the API's CSP allows no third-party stylesheets or
+   font files, so the venue ships its own woff2 (DECISIONS D8.2). One variable
+   file per family covers every weight the design uses. */
+
+@import url('/theme/fonts/faces.css');
+
+:root {
+  /* Colour */
+  --green-900: #1f3a33; /* page bg, header, footer */
+  --green-850: #223f38;
+  --green-800: #27473f; /* cards, panels, alternating bands */
+  --green-700: #2f564c;
+  --lime: #8dc63f; /* THE primary CTA colour, only this means "book" */
+  --lime-bright: #a0d94f;
+  --green-logo: #1e9e4b; /* secondary accents, tags, icons */
+  --ink: #0e1a17; /* text on lime, dark text on light panels */
+  --white: #ffffff;
+  --muted: #b9c7c1; /* secondary text on dark */
+  --muted-dim: #8ba097;
+  --line: rgba(255, 255, 255, 0.14); /* hairline borders */
+  --line-strong: rgba(255, 255, 255, 0.26);
+  --shadow: 0 18px 50px -24px rgba(0, 0, 0, 0.7);
+
+  /* Type */
+  --font-head: 'Outfit', 'Poppins', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --fs-eyebrow: 0.72rem;
+
+  /* Shape & layout */
+  --radius: 16px; /* cards, photos, inputs, panels */
+  --radius-lg: 16px; /* large cards and bands */
+  --radius-pill: 999px; /* buttons, tags, chips, tabs */
+  --maxw: 1200px;
+  --gutter: clamp(16px, 5vw, 48px);
+  --header-h: 72px;
+
+  /* Motion */
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+  overflow-x: hidden;
+}
+
+body {
+  margin: 0;
+  background: var(--green-900);
+  color: var(--white);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-head);
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+p {
+  margin: 0;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--lime);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

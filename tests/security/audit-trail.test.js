@@ -70,7 +70,7 @@ describe('audit rows carry actor, role, before/after, IP and request id', () => 
     const headers = { ...adminHeaders(requestId), 'X-Request-Id': requestId };
     const post = (path, body) => fetch(`${app.baseUrl}${path}`, { method: 'POST', headers, body: JSON.stringify(body) });
 
-    assert.equal((await post(`/api/admin/bookings/${booking.id}/refund`, { amountCents: 1000, reason: 'goodwill' })).status, 200);
+    assert.equal((await post(`/api/v1/admin/bookings/${booking.id}/refund`, { amount_cents: 1000, reason: 'goodwill' })).status, 200);
     const refund = (await auditFor(booking.id, 'refund_issued'))[0];
     assert.ok(refund, 'refund must be audited');
     assert.equal(refund.actor_role, 'admin');
@@ -79,25 +79,25 @@ describe('audit rows carry actor, role, before/after, IP and request id', () => 
     assert.equal(refund.before.paid_cents, booking.total_cents);
     assert.equal(refund.after.amountCents, 1000);
 
-    assert.equal((await post(`/api/admin/bookings/${booking.id}/manual-payment`, { amountCents: 500, method: 'cash' })).status, 201);
+    assert.equal((await post(`/api/v1/admin/bookings/${booking.id}/manual-payment`, { amount_cents: 500, method: 'cash' })).status, 201);
     assert.equal((await auditFor(booking.id, 'manual_payment_recorded')).length, 1);
 
-    assert.equal((await post(`/api/admin/bookings/${booking.id}/note`, { note: 'hello' })).status, 200);
+    assert.equal((await post(`/api/v1/admin/bookings/${booking.id}/note`, { note: 'hello' })).status, 200);
     assert.equal((await auditFor(booking.id, 'booking_note_added')).length, 1);
 
-    const blockRes = await post('/api/admin/blocks', { resourceKey: null, fromUtc: '2027-09-01T00:00:00Z', toUtc: '2027-09-01T01:00:00Z', reason: 'maintenance' });
+    const blockRes = await post('/api/v1/admin/blocks', { resource_key: null, from_utc: '2027-09-01T00:00:00Z', to_utc: '2027-09-01T01:00:00Z', reason: 'maintenance' });
     const { block } = await blockRes.json();
     blockIds.push(block.id);
     assert.equal((await auditFor(block.id, 'block_created')).length, 1);
-    const del = await fetch(`${app.baseUrl}/api/admin/blocks/${block.id}`, { method: 'DELETE', headers });
+    const del = await fetch(`${app.baseUrl}/api/v1/admin/blocks/${block.id}`, { method: 'DELETE', headers });
     assert.equal(del.status, 204);
     assert.equal((await auditFor(block.id, 'block_deleted')).length, 1);
 
-    const exp = await fetch(`${app.baseUrl}/api/admin/customers/${booking.customer_id}/export`, { headers });
+    const exp = await fetch(`${app.baseUrl}/api/v1/admin/customers/${booking.customer_id}/export`, { headers });
     assert.equal(exp.status, 200);
     assert.equal((await auditFor(booking.customer_id, 'customer_exported')).length, 1);
 
-    const created = await post('/api/admin/bookings', { packageKey: 'p', localDate: '2027-08-03', localStart: '10:00', guests: { adults: 1, children: 0 }, customer: { name: 'Via Admin' } });
+    const created = await post('/api/v1/admin/bookings', { package_key: 'p', local_date: '2027-08-03', local_start: '10:00', guests: { adults: 1, children: 0 }, customer: { name: 'Via Admin' } });
     const createdBody = await created.json();
     ids.push(createdBody.booking.id);
     assert.equal((await auditFor(createdBody.booking.id, 'booking_created_by_admin')).length, 1);

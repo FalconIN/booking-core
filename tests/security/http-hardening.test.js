@@ -51,15 +51,15 @@ describe('security headers', () => {
 
 describe('request hygiene and the error envelope', () => {
   test('a body that is not application/json gets 415 before any handler', async () => {
-    const res = await fetch(`${base}/api/bookings`, { method: 'POST', headers: { 'Content-Type': 'text/plain', Authorization: customer }, body: 'a=b' });
+    const res = await fetch(`${base}/api/v1/bookings`, { method: 'POST', headers: { 'Content-Type': 'text/plain', Authorization: customer }, body: 'a=b' });
     assert.equal(res.status, 415);
     assert.equal((await res.json()).error.code, 'UNSUPPORTED_MEDIA_TYPE');
   });
 
   test('malformed JSON is 400 and an oversized body is 413, both in the standard envelope without internals', async () => {
-    const bad = await fetch(`${base}/api/bookings`, { method: 'POST', headers: json({ Authorization: customer }), body: '{"a":' });
+    const bad = await fetch(`${base}/api/v1/bookings`, { method: 'POST', headers: json({ Authorization: customer }), body: '{"a":' });
     assert.equal(bad.status, 400);
-    const big = await fetch(`${base}/api/bookings`, { method: 'POST', headers: json({ Authorization: customer }), body: JSON.stringify({ pad: 'x'.repeat(200_000) }) });
+    const big = await fetch(`${base}/api/v1/bookings`, { method: 'POST', headers: json({ Authorization: customer }), body: JSON.stringify({ pad: 'x'.repeat(200_000) }) });
     assert.equal(big.status, 413);
     for (const r of [bad, big]) {
       const body = await r.clone().json().catch(async () => ({ error: {} }));
@@ -68,7 +68,7 @@ describe('request hygiene and the error envelope', () => {
   });
 
   test('404 and 401 use the envelope; no stack traces, SQL or file paths leak', async () => {
-    for (const [path, status] of [['/api/nope', 404], ['/api/admin/today', 401]]) {
+    for (const [path, status] of [['/api/nope', 404], ['/api/v1/admin/today', 401]]) {
       const res = await fetch(`${base}${path}`);
       const text = await res.text();
       assert.equal(res.status, status);
@@ -78,20 +78,20 @@ describe('request hygiene and the error envelope', () => {
   });
 
   test('unknown fields are rejected, not ignored', async () => {
-    const res = await fetch(`${base}/api/bookings`, { method: 'POST', headers: json({ Authorization: customer }), body: JSON.stringify({ packageKey: 'whole_venue_hire', localDate: '2027-01-03', localStart: '17:00', guests: { adults: 2, children: 0 }, idempotencyKey: 'k', role: 'admin', priceCents: 1 }) });
+    const res = await fetch(`${base}/api/v1/bookings`, { method: 'POST', headers: json({ Authorization: customer }), body: JSON.stringify({ package_key: 'whole_venue_hire', local_date: '2027-01-03', local_start: '17:00', guests: { adults: 2, children: 0 }, customer: { name: 'Sec Test', phone: '021 555 0100' }, idempotency_key: 'k', role: 'admin', priceCents: 1 }) });
     assert.equal(res.status, 400);
     assert.equal((await res.json()).error.code, 'VALIDATION_ERROR');
   });
 
   test('over-long strings are rejected (length caps)', async () => {
-    const res = await fetch(`${base}/api/bookings`, { method: 'POST', headers: json({ Authorization: customer }), body: JSON.stringify({ packageKey: 'x'.repeat(500), localDate: '2027-01-03', localStart: '17:00', guests: { adults: 2, children: 0 }, idempotencyKey: 'k' }) });
+    const res = await fetch(`${base}/api/v1/bookings`, { method: 'POST', headers: json({ Authorization: customer }), body: JSON.stringify({ package_key: 'x'.repeat(500), local_date: '2027-01-03', local_start: '17:00', guests: { adults: 2, children: 0 }, customer: { name: 'Sec Test', phone: '021 555 0100' }, idempotency_key: 'k' }) });
     assert.equal(res.status, 400);
   });
 });
 
 describe('abuse controls', () => {
   test('a filled honeypot field is refused with a generic 400', async () => {
-    const res = await fetch(`${base}/api/bookings`, { method: 'POST', headers: json({ Authorization: customer }), body: JSON.stringify({ packageKey: 'whole_venue_hire', localDate: '2027-01-03', localStart: '17:00', guests: { adults: 2, children: 0 }, idempotencyKey: 'hp-1', website: 'http://spam.example' }) });
+    const res = await fetch(`${base}/api/v1/bookings`, { method: 'POST', headers: json({ Authorization: customer }), body: JSON.stringify({ package_key: 'whole_venue_hire', local_date: '2027-01-03', local_start: '17:00', guests: { adults: 2, children: 0 }, customer: { name: 'Sec Test', phone: '021 555 0100' }, idempotency_key: 'hp-1', website: 'http://spam.example' }) });
     assert.equal(res.status, 400);
     assert.equal((await res.json()).error.message, 'Invalid request');
   });
@@ -121,7 +121,7 @@ describe('CORS allowlist from venue.domains', () => {
   test('a foreign origin gets no CORS headers and a refused preflight', async () => {
     const res = await fetch(`${base}/health`, { headers: { Origin: 'https://evil.example' } });
     assert.equal(res.headers.get('access-control-allow-origin'), null);
-    const pre = await fetch(`${base}/api/bookings`, { method: 'OPTIONS', headers: { Origin: 'https://evil.example', 'Access-Control-Request-Method': 'POST' } });
+    const pre = await fetch(`${base}/api/v1/bookings`, { method: 'OPTIONS', headers: { Origin: 'https://evil.example', 'Access-Control-Request-Method': 'POST' } });
     assert.equal(pre.status, 403);
   });
 

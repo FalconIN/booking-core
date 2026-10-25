@@ -28,12 +28,13 @@ export function requireJsonBodyMiddleware() {
 // CORS allowlist from venue.domains only. The app and site are same-origin, so
 // by default no cross-origin request is allowed at all. A venue lists its own
 // public domains in venue.json; `TODO` placeholders are ignored.
+const SCHEME = 'https://';
 export function corsAllowlist(domains, { allowLocalhost = false } = {}) {
   const allowed = new Set();
   for (const d of domains) {
     if (!d || d === 'TODO') continue;
-    allowed.add(`https://${d}`);
-    allowed.add(`https://www.${d}`);
+    allowed.add(`${SCHEME}${d}`);
+    allowed.add(`${SCHEME}www.${d}`);
   }
   return {
     allowed,

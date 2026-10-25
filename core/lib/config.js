@@ -17,6 +17,7 @@ function todoOr(schema) {
 }
 
 const TIME_HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DATE_YYYY_MM_DD = /^\d{4}-\d{2}-\d{2}$/;
 const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
 // BUILD.md 8.5: the only merge fields a template may use. "Unknown merge
@@ -91,12 +92,30 @@ const WindowSchema = z
     }
   });
 
-const AvailabilityOverrideSchema = z.object({
-  days: z.array(z.enum(WEEKDAYS)).min(1),
-  windows: z.array(WindowSchema).min(1).optional(),
-  explicit_slots: z.array(z.string().regex(TIME_HHMM)).optional(),
-  slot_interval_min: z.number().int().positive().optional(),
-});
+// A per-weekday override, optionally limited to a DATE RANGE so a venue can
+// describe a season (school holidays, a Christmas period) whose hours differ
+// from term time. `from`/`to` are inclusive 'YYYY-MM-DD' local dates and must
+// be given together. A season override beats a plain weekday override for any
+// date inside its range, which is what makes "normally closed Tuesdays, open
+// in the holidays" expressible.
+const AvailabilityOverrideSchema = z
+  .object({
+    days: z.array(z.enum(WEEKDAYS)).min(1),
+    season: z.string().min(1).max(60).optional(),
+    from: z.string().regex(DATE_YYYY_MM_DD).optional(),
+    to: z.string().regex(DATE_YYYY_MM_DD).optional(),
+    windows: z.array(WindowSchema).min(1).optional(),
+    explicit_slots: z.array(z.string().regex(TIME_HHMM)).optional(),
+    slot_interval_min: z.number().int().positive().optional(),
+  })
+  .superRefine((o, ctx) => {
+    if ((o.from === undefined) !== (o.to === undefined)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'an availability override needs both "from" and "to", or neither' });
+    }
+    if (o.from && o.to && o.from > o.to) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `availability override range ends before it starts (${o.from} to ${o.to})` });
+    }
+  });
 
 const AvailabilitySchema = z
   .object({
@@ -130,6 +149,34 @@ const ConsumesSchema = z.object({
   units: z.union([z.literal('per_guest'), z.literal('all'), z.number().int().positive()]),
 });
 
+// One named, separately-priced ticket type (adult / concession / child / ...).
+// `counts_as` is what the tier contributes to the adult/child split every other
+// part of the engine already speaks (capacity, guest limits, run sheets).
+// Tier and bundle keys must be lowercase snake_case. A bundle's `compositions`
+// is a MAP keyed by tier key, and the v1 wire format snake-cases object keys on
+// the way out (core/lib/case.js) — which would silently rewrite a camelCase tier
+// key into something the config no longer contains. Restricting the key shape
+// keeps that conversion lossless instead of relying on authors never using caps.
+const TICKET_KEY = /^[a-z][a-z0-9_]*$/;
+
+const TicketTierSchema = z.object({
+  key: z.string().min(1).max(64).regex(TICKET_KEY, 'ticket tier key must be lowercase snake_case'),
+  name: z.string().min(1).max(100),
+  price_cents: z.number().int().nonnegative(),
+  counts_as: z.enum(['adult', 'child']),
+});
+
+// A fixed-price bundle of tiers, typically cheaper than its parts. Each
+// composition is one valid way to make the bundle up ({ tier_key: count }),
+// so "2 adults + 2 kids OR 1 adult + 3 kids" is two compositions, and the
+// customer picks which one they are buying.
+const TicketBundleSchema = z.object({
+  key: z.string().min(1).max(64).regex(TICKET_KEY, 'ticket bundle key must be lowercase snake_case'),
+  name: z.string().min(1).max(100),
+  price_cents: z.number().int().nonnegative(),
+  compositions: z.array(z.record(z.string().min(1).max(64).regex(TICKET_KEY, 'composition tier key must be lowercase snake_case'), z.number().int().positive())).min(1).max(10),
+});
+
 const PricingSchema = z.discriminatedUnion('model', [
   z.object({ model: z.literal('flat'), flat_cents: z.number().int().nonnegative(), minimum_total_cents: z.number().int().nonnegative().optional() }),
   z.object({ model: z.literal('per_guest'), per_guest_cents: z.number().int().nonnegative(), minimum_total_cents: z.number().int().nonnegative().optional() }),
@@ -139,12 +186,79 @@ const PricingSchema = z.discriminatedUnion('model', [
     child_cents: z.number().int().nonnegative(),
     minimum_total_cents: z.number().int().nonnegative().optional(),
   }),
+  // Named tiers priced independently, plus optional bundles. The guest split is
+  // DERIVED from the chosen tickets, so the client never supplies guest counts
+  // for this model and cannot contradict what it is paying for.
+  // Tier/bundle cross-checks (unknown tier keys, duplicates, collisions) run in
+  // the venue-level superRefine below: a discriminatedUnion member must stay a
+  // plain object, or zod cannot read the discriminator off it.
+  z.object({
+    model: z.literal('ticket_tiers'),
+    tiers: z.array(TicketTierSchema).min(1).max(20),
+    bundles: z.array(TicketBundleSchema).max(20).optional(),
+  }),
 ]);
+
+// Validates one package's ticket_tiers pricing. Called from the venue-level
+// superRefine so a bad bundle fails at boot, never at sell time.
+function checkTicketTiers(pricing, ctx, path) {
+  const tierKeys = new Set();
+  for (const t of pricing.tiers) {
+    if (tierKeys.has(t.key)) ctx.addIssue({ code: z.ZodIssueCode.custom, path, message: `duplicate ticket tier key "${t.key}"` });
+    tierKeys.add(t.key);
+  }
+  const bundleKeys = new Set();
+  for (const b of pricing.bundles ?? []) {
+    if (bundleKeys.has(b.key)) ctx.addIssue({ code: z.ZodIssueCode.custom, path, message: `duplicate ticket bundle key "${b.key}"` });
+    bundleKeys.add(b.key);
+    if (tierKeys.has(b.key)) ctx.addIssue({ code: z.ZodIssueCode.custom, path, message: `bundle key "${b.key}" collides with a tier key` });
+    b.compositions.forEach((composition, i) => {
+      const entries = Object.entries(composition);
+      if (entries.length === 0) ctx.addIssue({ code: z.ZodIssueCode.custom, path, message: `bundle "${b.key}" composition ${i} is empty` });
+      for (const [tierKey] of entries) {
+        if (!tierKeys.has(tierKey)) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, path, message: `bundle "${b.key}" composition ${i} references unknown tier "${tierKey}"` });
+        }
+      }
+    });
+  }
+}
+
+// An optional part-payment taken online, with the balance owing later (on
+// arrival or via an adjustment). Deposits are per PACKAGE, not per venue, so a
+// venue can take full payment for a walk-up product and a deposit for the large
+// group booking it cannot resell at short notice.
+//
+// `percent` and `fixed_cents` are mutually exclusive. `min_cents` floors a
+// percentage deposit. `non_refundable` excludes the deposit from the refund the
+// cancellation policy would otherwise give back.
+const DepositSchema = z
+  .object({
+    percent: z.number().int().positive().max(100).optional(),
+    fixed_cents: z.number().int().positive().optional(),
+    min_cents: z.number().int().nonnegative().optional(),
+    non_refundable: z.boolean().default(false),
+  })
+  .superRefine((d, ctx) => {
+    const has = [d.percent !== undefined, d.fixed_cents !== undefined].filter(Boolean).length;
+    if (has !== 1) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'deposit needs exactly one of "percent" or "fixed_cents"' });
+    }
+    if (d.fixed_cents !== undefined && d.min_cents !== undefined) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: '"min_cents" only applies to a percentage deposit' });
+    }
+  });
 
 const PackageSchema = z.object({
   key: z.string().min(1),
   name: z.string().min(1),
   pricing: PricingSchema,
+  deposit: DepositSchema.optional(),
+  // The price and deposit here are not the venue's confirmed figures yet (a
+  // TODO(verify) that has to be a number for the flow to work end to end).
+  // Set it and the admin marks every place that money appears, so nobody
+  // quotes a placeholder to a customer or believes it in a demo.
+  price_placeholder: z.boolean().default(false),
   guests: z.object({
     min: z.number().int().positive(),
     max: z.number().int().positive(),
@@ -216,7 +330,14 @@ const VenueConfigSchema = z
       reminder_hours_before: z.array(z.number().int().positive()),
       templates: todoOr(TemplatesSchema),
     }),
-    theme: z.string().min(1),
+    // Customer-facing design is venue-owned and not part of core (DECISIONS D11.1);
+    // `theme` is kept as an optional, ignored label so older venue files still validate.
+    theme: z.string().min(1).optional(),
+    // The only branding the shared admin UI uses.
+    branding: z.object({
+      logo_url: z.string().max(500).regex(/^(https:\/\/|\/)[^\s"'<>]*$/, 'logo_url must be an https URL or a site-relative path').optional(),
+      accent_color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'accent_color must be a #rrggbb hex colour').optional(),
+    }).strict().optional(),
     // Plain-English list of unresolved TODO(verify) items for this venue
     // (missing real prices, policy wording, etc. per D0.1 — never invented).
     // Not read by any engine code; documentation only, kept in-schema so it
@@ -252,6 +373,18 @@ const VenueConfigSchema = z
           ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['packages', pi, 'addons', ai], message: `unknown addon key "${addonKey}"` });
         }
       });
+      if (pkg.pricing.model === 'ticket_tiers') {
+        checkTicketTiers(pkg.pricing, ctx, ['packages', pi, 'pricing']);
+      }
+      // A deposit the venue has not enabled would silently charge the full
+      // amount, so refuse the combination at boot rather than at checkout.
+      if (pkg.deposit && !cfg.payments.options.includes('deposit')) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['packages', pi, 'deposit'],
+          message: `package "${pkg.key}" takes a deposit, so payments.options must include "deposit"`,
+        });
+      }
     });
 
     // Refund policy must be sorted descending by hours_before and bottom out at 0
@@ -266,9 +399,16 @@ const VenueConfigSchema = z
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['policies', 'refund'], message: 'refund rules must include a catch-all entry with hours_before: 0' });
     }
 
-    // "deposit" is schema-reserved but unbuilt/disabled in v1 (BUILD.md appendix).
-    if (cfg.payments.options.includes('deposit')) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['payments', 'options'], message: '"deposit" is reserved in the schema but not implemented in v1 — remove it from payments.options' });
+    // "deposit" was schema-reserved and refused at boot until deposits were
+    // built (DECISIONS D11.3). Enabling it alone does nothing: a deposit is
+    // only taken for a package that declares one, so an enabled-but-unused
+    // option is a mistake worth naming rather than a silent no-op.
+    if (cfg.payments.options.includes('deposit') && !cfg.packages.some((p) => p.deposit)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['payments', 'options'],
+        message: '"deposit" is enabled but no package declares a deposit — add one, or remove the option',
+      });
     }
 
     checkAllTemplateMergeFields(cfg.notifications.templates, ctx);

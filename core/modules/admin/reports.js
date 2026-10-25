@@ -20,9 +20,15 @@ function formatLocalDate(value) {
 // "collect on arrival" amounts — read straight from each booking's own
 // frozen pricing_snapshot, never recomputed from current config.
 export async function dailyRunSheet(pool, ctx, localDate) {
+  // The desk works this list with a phone in one hand: who is coming, how to
+  // reach them, and whether they are already here. `duration_min` is here so
+  // the overview can work out peak occupancy from the same rows.
   const { rows } = await pool.query(
-    `SELECT ref, local_start, package_key, guests_total, guests_children, notes, dietary_notes, pricing_snapshot
-       FROM bookings WHERE local_date = $1 AND state = ANY($2) ORDER BY local_start, ref`,
+    `SELECT b.ref, b.local_start, b.package_key, b.duration_min, b.guests_total, b.guests_children,
+            b.notes, b.dietary_notes, b.pricing_snapshot, b.arrived_at,
+            c.name AS customer_name, c.phone_e164 AS customer_phone
+       FROM bookings b JOIN customers c ON c.id = b.customer_id
+      WHERE b.local_date = $1 AND b.state = ANY($2) ORDER BY b.local_start, b.ref`,
     [localDate, ACTIVE_STATES]
   );
   return rows.map((r) => ({
@@ -30,8 +36,12 @@ export async function dailyRunSheet(pool, ctx, localDate) {
     localStart: r.local_start.slice(0, 5),
     packageKey: r.package_key,
     packageName: getPackage(ctx.config, r.package_key)?.name ?? r.package_key,
+    durationMin: r.duration_min,
     guestsTotal: r.guests_total,
     guestsChildren: r.guests_children,
+    customerName: r.customer_name,
+    customerPhone: r.customer_phone,
+    arrived: Boolean(r.arrived_at),
     notes: r.notes,
     dietaryNotes: r.dietary_notes,
     collectOnArrivalCents: r.pricing_snapshot.collect_on_arrival_cents ?? 0,

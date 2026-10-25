@@ -1,18 +1,29 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Admin</title>
-  <link rel="stylesheet" href="admin.css">
-</head>
-<body>
-  <header class="top">
-    <strong id="brand">Admin</strong>
-    <nav id="nav"></nav>
-    <span id="who"></span>
-  </header>
-  <main id="app" aria-live="polite"></main>
-  <script type="module" src="admin.js"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Admin</title>
+    <link rel="stylesheet" href="admin.css" />
+    <!-- The venue's own accent, generated from its config by the server, so the
+         first paint is already branded instead of flashing core's default. -->
+    <link rel="stylesheet" href="brand.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="brand" id="brand"></div>
+        <nav class="nav" id="nav" aria-label="Sections"></nav>
+        <div class="sidebar__foot dim" id="foot"></div>
+      </aside>
+      <div class="main">
+        <header class="topbar" id="topbar"></header>
+        <main class="content" id="app"></main>
+      </div>
+    </div>
+    <div id="panel-root"></div>
+    <div id="live" role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"></div>
+    <script type="module" src="admin.js"></script>
+  </body>
 </html>

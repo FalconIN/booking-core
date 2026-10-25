@@ -65,17 +65,17 @@ describe('bookings table: sort, search, csv', () => {
   test('sorts by a whitelisted column and rejects anything else', async () => {
     const a = await mk('2027-05-01', '10:00');
     const b = await mk('2027-05-02', '10:00');
-    const q = 'fromDate=2027-05-01&toDate=2027-05-02&sort=local_date';
-    const asc = await (await fetch(`${app.baseUrl}/api/admin/bookings?${q}&dir=asc`, { headers: staff() })).json();
-    const desc = await (await fetch(`${app.baseUrl}/api/admin/bookings?${q}&dir=desc`, { headers: staff() })).json();
+    const q = 'from_date=2027-05-01&to_date=2027-05-02&sort=local_date';
+    const asc = await (await fetch(`${app.baseUrl}/api/v1/admin/bookings?${q}&dir=asc`, { headers: staff() })).json();
+    const desc = await (await fetch(`${app.baseUrl}/api/v1/admin/bookings?${q}&dir=desc`, { headers: staff() })).json();
     assert.deepEqual(asc.bookings.map((x) => x.ref), [a.ref, b.ref]);
     assert.deepEqual(desc.bookings.map((x) => x.ref), [b.ref, a.ref]);
-    const bad = await fetch(`${app.baseUrl}/api/admin/bookings?sort=${encodeURIComponent('id; DROP TABLE bookings')}`, { headers: staff() });
+    const bad = await fetch(`${app.baseUrl}/api/v1/admin/bookings?sort=${encodeURIComponent('id; DROP TABLE bookings')}`, { headers: staff() });
     assert.equal(bad.status, 400);
   });
 
   test('csv export returns text/csv with a header row and neutralises formula cells', async () => {
-    const res = await fetch(`${app.baseUrl}/api/admin/bookings?fromDate=2027-05-01&toDate=2027-05-02&format=csv`, { headers: staff() });
+    const res = await fetch(`${app.baseUrl}/api/v1/admin/bookings?from_date=2027-05-01&to_date=2027-05-02&format=csv`, { headers: staff() });
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type'), /text\/csv/);
     assert.match((await res.text()).split('\r\n')[0], /^ref,state,/);
@@ -85,22 +85,22 @@ describe('bookings table: sort, search, csv', () => {
 
 describe('today, notes, customers', () => {
   test('today returns slot strip and next-7-days arrays', async () => {
-    const d = await (await fetch(`${app.baseUrl}/api/admin/today`, { headers: staff() })).json();
-    assert.ok(Array.isArray(d.slots) && Array.isArray(d.next7Days) && Array.isArray(d.needsAttention));
+    const d = await (await fetch(`${app.baseUrl}/api/v1/admin/today`, { headers: staff() })).json();
+    assert.ok(Array.isArray(d.slots) && Array.isArray(d.upcoming_days) && Array.isArray(d.needs_attention));
   });
 
   test('staff note appends and is audit-logged with before/after', async () => {
     const b = await mk('2027-05-03', '10:00');
-    const res = await fetch(`${app.baseUrl}/api/admin/bookings/${b.id}/note`, { method: 'POST', headers: staff(), body: JSON.stringify({ note: 'allergy: nuts' }) });
+    const res = await fetch(`${app.baseUrl}/api/v1/admin/bookings/${b.id}/note`, { method: 'POST', headers: staff(), body: JSON.stringify({ note: 'allergy: nuts' }) });
     assert.equal(res.status, 200);
-    const detail = await (await fetch(`${app.baseUrl}/api/admin/bookings/${b.id}`, { headers: staff() })).json();
+    const detail = await (await fetch(`${app.baseUrl}/api/v1/admin/bookings/${b.id}`, { headers: staff() })).json();
     assert.match(detail.booking.notes, /allergy: nuts/);
-    assert.ok(detail.auditTimeline.some((e) => e.action === 'booking_note_added'));
+    assert.ok(detail.audit_timeline.some((e) => e.action === 'booking_note_added'));
   });
 
   test('customer correction normalises phone, audit-logs, and rejects an invalid number', async () => {
     const b = await mk('2027-05-04', '10:00');
-    const url = `${app.baseUrl}/api/admin/customers/${b.customer_id}`;
+    const url = `${app.baseUrl}/api/v1/admin/customers/${b.customer_id}`;
     const ok = await fetch(url, { method: 'PATCH', headers: staff(), body: JSON.stringify({ phone: '021 555 0199' }) });
     assert.equal((await ok.json()).phone_e164, '+64215550199');
     const bad = await fetch(url, { method: 'PATCH', headers: staff(), body: JSON.stringify({ phone: 'abc' }) });

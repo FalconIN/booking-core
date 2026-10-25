@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en-NZ">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Book a round | WellyPutt Mini Golf</title>
+    <meta name="description" content="Book your round or group session at WellyPutt Mini Golf, Wellington." />
+    <link rel="stylesheet" href="/theme/tokens.css" />
+    <link rel="stylesheet" href="/css/main.css" />
+  </head>
+  <body data-page="book">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header id="site-header"></header>
+
+    <main id="main">
+      <section class="section">
+        <div class="wrap">
+          <div style="margin-bottom: clamp(24px, 4vw, 40px)">
+            <p class="eyebrow">Book</p>
+            <h1 class="h-xl">Book your round.</h1>
+            <p class="lead mt-s">Pick what you're booking, choose a time, and you're sorted. Walk-ins are always welcome too.</p>
+          </div>
+
+          <div class="gift-layout" id="bookLayout">
+            <div class="gift-steps" id="steps"></div>
+            <aside class="gift-summary" id="summary"></aside>
+          </div>
+
+          <div id="confirm" class="booking-confirm hidden"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer id="site-footer"></footer>
+
+    <div id="live" class="visually-hidden" role="status" aria-live="polite"></div>
+
+    <script src="/js/data.js" defer></script>
+    <script src="/js/chrome.js" defer></script>
+    <script type="module" src="./booking-ui.js"></script>
+  </body>
+</html>

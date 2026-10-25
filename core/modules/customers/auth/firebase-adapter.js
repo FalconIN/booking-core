@@ -31,7 +31,9 @@ export function createFirebaseAuthAdapter({ projectId, clientEmail, privateKey }
     if (!['customer', 'staff', 'admin'].includes(role)) {
       throw new Error(`unknown role claim "${role}"`);
     }
-    return { uid: decoded.uid, email: decoded.email ?? null, role };
+    // `name` is a standard Firebase ID-token claim. It is display only (the
+    // admin greets by it); nothing is ever authorised from it.
+    return { uid: decoded.uid, email: decoded.email ?? null, name: decoded.name ?? null, role };
   }
 
   return { kind: 'firebase', verifyToken };
