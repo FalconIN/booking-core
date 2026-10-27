@@ -88,7 +88,7 @@
   // Brand wordmark (text, not an image — no logo file to hotlink).
   function brandmark(cls) {
     return h('a', { class: cls || 'brandmark', href: '/', 'aria-label': WH.brand.name + ' home' },
-      h('span', { text: 'The Witching' }), h('span', { class: 'dot', text: ' Hour' }));
+      h('span', { text: 'The Witching' }), h('span', { class: 'dot', text: 'Hour' }));
   }
   WH.brandmark = brandmark;
 
@@ -188,7 +188,9 @@
         ),
         h('div', { class: 'footer__bottom' },
           h('span', { class: 'footer__credit', text: 'Demo built by VenueSetup' }),
-          h('span', { text: '© The Witching Hour · demo mock · fake data & payments' })
+          h('span', {},
+            h('a', { href: '/office.html', text: 'Back Office' }),
+            document.createTextNode(' · © The Witching Hour · demo mock · fake data & payments'))
         )
       )
     );

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#07070c" />
+    <title>Back Office (demo) | The Witching Hour</title>
+    <meta name="description" content="Demo back office: corporate enquiry inbox and issued vouchers." />
+    <link rel="stylesheet" href="/theme/tokens.css" />
+    <link rel="stylesheet" href="/css/main.css" />
+    <link rel="stylesheet" href="/css/office.css" />
+  </head>
+  <body data-page="office">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header id="site-header"></header>
+
+    <main id="main">
+      <section class="section">
+        <div class="wrap">
+          <div class="office-head">
+            <div>
+              <p class="eyebrow">Back Office · demo</p>
+              <h1 class="h-lg">Enquiries &amp; vouchers</h1>
+              <p class="lead">The faked side of the system: corporate enquiries and gift vouchers, stored in this browser. Real bookings &amp; the calendar live in the admin.</p>
+            </div>
+            <button class="btn btn--ghost btn--sm" type="button" id="clearBtn">Clear demo data</button>
+          </div>
+
+          <div class="cards" id="officeStats" style="margin-bottom:clamp(32px,5vw,56px)"></div>
+
+          <div style="margin-bottom:clamp(32px,5vw,56px)">
+            <p class="eyebrow">Corporate Ghouls</p>
+            <h2 class="h-lg" style="margin-bottom:18px">Enquiry inbox</h2>
+            <div class="inbox" id="enquiryList"></div>
+          </div>
+
+          <div>
+            <p class="eyebrow">Gift vouchers</p>
+            <h2 class="h-lg" style="margin-bottom:18px">Issued vouchers</h2>
+            <div class="inbox" id="voucherList"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer id="site-footer"></footer>
+
+    <script src="js/data.js" defer></script>
+    <script src="js/chrome.js" defer></script>
+    <script src="js/store.js" defer></script>
+    <script src="js/office.js" defer></script>
+  </body>
+</html>

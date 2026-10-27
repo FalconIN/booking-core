@@ -643,12 +643,32 @@ scope area, per Kenan's phase-gate workflow.
   $58.00 incl. GST, confirmed with a ref; and the XXX age gate blocks/clears
   correctly. `npm run check` green at **421 tests**.
 
+### Gate 4 (DONE): faked-but-persistent enquiry inbox + voucher shop
+
+- **Venue-layer store** (`site/js/store.js`, `window.WHStore`): corporate
+  enquiries and issued vouchers persist in `localStorage`, shared across the
+  site's same-origin pages. Deliberately NOT the core bookings DB; no core
+  change. Every read/write is wrapped and falls back to an in-memory store when
+  storage is blocked (private window).
+- **Contact form** (`site/js/contact.js`) now writes the enquiry to the store
+  (status `new`) and links to the inbox. **Voucher shop** (`site/js/vouchers.js`)
+  persists the purchase; the voucher code now comes from the store so the code
+  shown is the code stored.
+- **Back Office page** (`site/office.html`, `site/js/office.js`): the faked
+  side of the system — an enquiry inbox with an editable status control
+  (new → quoted → confirmed, persisted), the list of issued vouchers (code +
+  amount + recipient), live counts, a link out to the real core admin
+  (`/admin`) for bookings + the one calendar, and a "clear demo data" button.
+  Reachable from a discreet footer link; all DOM via `createElement`.
+- Verified end-to-end in a browser: submitted a corporate enquiry (lands in the
+  inbox as "new"), changed it to "quoted" (persists across reload), and bought a
+  voucher (code `WH-…` issued, stored, and shown identically). `npm run check`
+  green at **421 tests**.
+
 ### Still to build (next gates)
 
-The **faked-but-persistent** corporate enquiry inbox and voucher shop (enquiry
-lands in an admin inbox, voucher purchase persists its code — venue layer, no
-core change); a cheap location label on admin bookings; seeded fake bookings;
-then a full `npm run check` + demo walkthrough.
+A cheap location label on admin bookings; seeded fake bookings; then a full
+`npm run check` + demo walkthrough.
 
 ---
 

@@ -63,7 +63,8 @@
   formWrap.append(form);
   select(chosen, cards[0]);
 
-  function code() {
+  // Fallback code generator for the rare case the store is unavailable.
+  function fallbackCode() {
     const alpha = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
     let s = '';
     for (let i = 0; i < 6; i++) s += alpha[Math.floor(Math.random() * alpha.length)];
@@ -74,11 +75,17 @@
     e.preventDefault();
     const amount = chosen.amount || Number(amountInput.value) || 0;
     if (!chosen.amount && amount < 10) { amountInput.focus(); return; }
+    const to = form.querySelector('[name=to]').value.trim();
+    // Persist the issued voucher demo-side; the code comes back from the store.
+    const rec = window.WHStore
+      ? window.WHStore.addVoucher({ label: chosen.label, amount_cents: amount * 100, amount, to, from: form.querySelector('[name=from]').value.trim(), email: form.querySelector('[name=email]').value.trim(), message: form.querySelector('[name=message]').value.trim() })
+      : { code: fallbackCode() };
+
     const ok = h('div', { class: 'form-ok' },
       h('h3', { text: 'Voucher conjured 🎃' }),
-      h('p', { class: 'muted', text: 'Share this code — it is redeemable at either site (demo, not stored):' }),
-      h('p', { class: 'voucher-code', text: code() }),
-      h('p', { class: 'muted', text: 'Worth ' + money(amount) + (form.querySelector('[name=to]').value ? ' · for ' + form.querySelector('[name=to]').value : '') + '.' }),
+      h('p', { class: 'muted', text: 'Share this code — it is redeemable at either site:' }),
+      h('p', { class: 'voucher-code', text: rec.code }),
+      h('p', { class: 'muted', text: 'Worth ' + money(amount) + (to ? ' · for ' + to : '') + '. Saved to the Back Office.' }),
       h('button', { class: 'btn btn--ghost btn--sm', type: 'button', text: 'Buy another', onclick: () => { formWrap.replaceChildren(form); form.reset(); select(WH.vouchers[0], cards[0]); } })
     );
     formWrap.replaceChildren(ok);

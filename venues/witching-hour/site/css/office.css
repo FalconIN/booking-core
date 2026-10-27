@@ -1,0 +1,114 @@
+/* Back Office (demo) — styles for the faked enquiry inbox + voucher list.
+   Built on tokens.css + main.css; sharp corners, neon-on-near-black. */
+
+.office-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: clamp(20px, 3vw, 32px);
+}
+
+.inbox {
+  display: grid;
+  gap: 14px;
+}
+.enq {
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--neon);
+  padding: 18px 20px;
+}
+.enq[data-status='quoted'] { border-left-color: var(--orange); }
+.enq[data-status='confirmed'] { border-left-color: var(--purple); }
+.enq__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.enq__name {
+  font-family: var(--font-body);
+  font-weight: 800;
+  font-size: 1.1rem;
+}
+.enq__sub { color: var(--muted); font-size: 0.86rem; margin-top: 2px; }
+.enq__meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px 18px;
+  margin-top: 14px;
+}
+.enq__meta div { font-size: 0.88rem; }
+.enq__meta dt { color: var(--muted-dim); font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; }
+.enq__meta dd { margin: 2px 0 0; color: var(--white); }
+.enq__msg {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.9rem;
+  white-space: pre-line;
+}
+
+/* status segmented control */
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  flex: 0 0 auto;
+}
+.seg button {
+  background: var(--bg-3);
+  border: 0;
+  border-right: 1px solid var(--line);
+  color: var(--muted);
+  padding: 7px 13px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.seg button:last-child { border-right: 0; }
+.seg button.is-on { background: var(--neon); color: var(--on-neon); box-shadow: inset 0 0 12px rgba(0,0,0,0.25); }
+.seg button.is-on[data-s='quoted'] { background: var(--orange); }
+.seg button.is-on[data-s='confirmed'] { background: var(--purple); color: var(--on-neon); }
+
+/* vouchers */
+.vch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  padding: 16px 20px;
+}
+.vch__code {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 1.25rem;
+  letter-spacing: 0.12em;
+  color: var(--neon);
+  text-shadow: var(--glow-neon);
+}
+.vch__amt {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  color: var(--white);
+}
+.vch__meta { color: var(--muted); font-size: 0.86rem; }
+
+.empty {
+  text-align: center;
+  color: var(--muted-dim);
+  padding: 40px 20px;
+  border: 1px dashed var(--line-strong);
+}
+.office-note {
+  margin-top: 14px;
+  color: var(--muted-dim);
+  font-size: 0.8rem;
+}

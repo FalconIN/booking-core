@@ -50,19 +50,33 @@
   );
   wrap.append(form);
 
+  const val = (n) => (form.querySelector('[name=' + n + ']')?.value ?? '').trim();
+
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    const name = form.querySelector('[name=name]').value.trim();
-    const email = form.querySelector('[name=email]').value.trim();
+    const name = val('name');
+    const email = val('email');
     const loc = locationSel.value;
     if (!name || !email || !loc) {
       (!name ? form.querySelector('[name=name]') : !email ? form.querySelector('[name=email]') : locationSel).focus();
       return;
     }
+    // Persist the enquiry demo-side so it shows up in the Back Office inbox.
+    const siteLabel = { brewtown: 'Haunting Hutt', wgtn_city: 'Scary City', either: 'Either / not sure' }[loc] ?? loc;
+    const hireLabel = { course_drink: 'Course + drink per head', whole_venue: 'Whole-venue hire' }[hireSel.value] ?? '';
+    const rec = window.WHStore
+      ? window.WHStore.addEnquiry({
+          name, company: val('company'), email, phone: val('phone'),
+          location: loc, siteLabel, dates: val('dates'), group: val('group'),
+          hire: hireSel.value, hireLabel, catering: val('catering'), message: val('message'),
+        })
+      : null;
+
     const ok = h('div', { class: 'form-ok' },
       h('h3', { text: 'Enquiry received 👻' }),
       h('p', { class: 'muted', text: 'Thanks ' + name + ' — a ghoul will be in touch at ' + email + '. We usually reply within one working day.' }),
-      h('p', { class: 'form__note', text: 'Demo: in the live system this would appear in the admin enquiry inbox marked “new”.' })
+      rec ? h('p', { class: 'form__note', text: 'Saved to the enquiry inbox as “new” (ref ' + rec.id + ').' }) : null,
+      rec ? h('p', {}, h('a', { class: 'textlink', href: '/office.html', text: 'Open the Back Office inbox →' })) : null
     );
     wrap.replaceChildren(ok);
   });
