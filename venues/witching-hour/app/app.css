@@ -158,8 +158,8 @@
 }
 .opt:disabled,
 .opt.is-off {
-  opacity: 0.5;
-  filter: grayscale(0.4);
+  opacity: 0.66;
+  filter: grayscale(0.3);
   cursor: not-allowed;
 }
 .opt.is-off .price { color: var(--muted-dim); text-shadow: none; }
@@ -374,9 +374,10 @@
 .conf dt { color: var(--muted); }
 .conf dd { margin: 0; font-weight: 700; text-align: right; }
 .conf__ref {
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
+  font-weight: 700;
   color: var(--neon);
-  letter-spacing: 0.08em;
+  letter-spacing: 0.12em;
 }
 
 @media (prefers-reduced-motion: reduce) {

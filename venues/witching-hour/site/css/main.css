@@ -198,7 +198,7 @@
 .brandmark {
   display: inline-flex;
   align-items: baseline;
-  gap: 2px;
+  gap: 0.3em; /* a word-space between "Witching" and "Hour" */
   font-family: var(--font-display);
   font-size: 1.7rem;
   letter-spacing: 0.03em;
@@ -614,8 +614,8 @@ main {
   color: var(--neon);
 }
 .deal.is-off {
-  opacity: 0.6;
-  filter: grayscale(0.4);
+  opacity: 0.72;
+  filter: grayscale(0.3);
 }
 .deal.is-off .deal__price {
   color: var(--muted-dim);
@@ -891,6 +891,11 @@ main {
   min-height: 110px;
   resize: vertical;
 }
+.field input::placeholder,
+.field textarea::placeholder {
+  color: var(--muted-dim);
+  opacity: 1; /* Firefox dims placeholders by default */
+}
 .form__note {
   font-size: 0.82rem;
   color: var(--muted-dim);
@@ -908,9 +913,10 @@ main {
   color: var(--neon);
 }
 .voucher-code {
-  font-family: var(--font-display);
-  font-size: 1.8rem;
-  letter-spacing: 0.1em;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 1.5rem;
+  letter-spacing: 0.14em;
   color: var(--neon);
   text-shadow: var(--glow-neon);
 }

@@ -31,7 +31,7 @@
   /* Text */
   --white: #f3f4f8;
   --muted: #9aa0b4; /* secondary text on dark */
-  --muted-dim: #5f647a;
+  --muted-dim: #7a8097; /* faint secondary text — raised to ≥4.5:1 (WCAG AA) */
   --on-neon: #05140a; /* near-black text on a neon fill */
 
   /* Lines & light */
@@ -45,6 +45,9 @@
   /* Type */
   --font-display: 'Creepster', 'Impact', system-ui, sans-serif;
   --font-body: 'Inter', system-ui, sans-serif;
+  /* Codes, refs and anything meant to be read character-by-character use a
+     mono face, never the dripping display font. */
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
   --fs-eyebrow: 0.74rem;
 
   /* Shape & layout — sharp */
