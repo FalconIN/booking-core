@@ -239,10 +239,11 @@ export function registerAdminRoutes(router, { pool, ctx, adapter }) {
           ? (p.pricing.bundles ?? []).map((b) => ({ key: b.key, name: b.name, price_cents: b.price_cents, compositions: b.compositions }))
           : null,
       })),
-      // The venue's bookable resources (key → name). A venue with more than one
-      // is effectively multi-location; the dashboard shows a resource column
-      // only then, so single-resource venues are unchanged.
-      resources: config.resources.map((r) => ({ key: r.key, name: r.name })),
+      // The venue's bookable resources (key → name, with concurrent capacity).
+      // A venue with more than one is effectively multi-location; the dashboard
+      // shows a resource column only then, so single-resource venues are
+      // unchanged. Capacity lets a dashboard show how full each one gets.
+      resources: config.resources.map((r) => ({ key: r.key, name: r.name, capacity: r.capacity })),
       addons: (config.addons ?? []).map((a) => ({
         key: a.key,
         name: a.name,

@@ -16,6 +16,10 @@
   const findPkg = (key) => cfg?.packages?.find((p) => p.key === key) ?? null;
   const packageName = (key) => findPkg(key)?.name ?? key;
   const packageLoc = (key) => (findPkg(key)?.resource_keys ?? []).map(resourceName).join(', ') || '—';
+  const capByKey = (key) => cfg?.resources?.find((r) => r.key === key)?.capacity ?? 0;
+  const pkgResourceKey = (key) => findPkg(key)?.resource_keys?.[0] ?? null;
+  const toMin = (t) => Number(String(t).slice(0, 2)) * 60 + Number(String(t).slice(3, 5));
+  const dateIdx = (d) => Math.round(Date.parse(String(d) + 'T00:00:00Z') / 86400000);
 
   const money = (cents) => '$' + (Math.round(cents) / 100).toFixed(2);
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -127,8 +131,10 @@
       kpi('Guests ahead', 'skull', 'tile--orange', String(guestsAhead), 'across both sites'),
       kpi('Owing now', 'bat', 'tile--purple', money(today.balance_owing_cents ?? 0), (today.balances_due?.length ?? 0) + ' with a balance'),
       // Trends + mix
+      revenueTrendTile(live, today.today),
       weekTile(today.upcoming_days ?? []),
       locationTile(live),
+      occupancyTile(live),
       topPackagesTile(byPkg),
       attentionTile(today.needs_attention ?? []),
       // The full bookings ledger
@@ -166,6 +172,66 @@
       ? h('div', { class: 'dlist scrolly' }, rows)
       : h('p', { class: 'empty', text: 'Nothing needs chasing. Spooky.' });
     return tile('tile--2', 'var(--pink)', `Needs attention (${items.length})`, 'bat', body);
+  }
+
+  // Revenue booked per day over the fortnight, with a this-week / next-week
+  // split so the owner sees whether the forward book is building.
+  function revenueTrendTile(live, todayStr) {
+    const t0 = dateIdx(todayStr);
+    const perDay = new Map();
+    for (const b of live) { const k = dateIdx(b.local_date); perDay.set(k, (perDay.get(k) || 0) + (b.total_cents || 0)); }
+    const days = [];
+    for (let i = 0; i < 14; i++) days.push({ i, cents: perDay.get(t0 + i) || 0 });
+    const max = Math.max(1, ...days.map((d) => d.cents));
+    const wk1 = days.slice(0, 7).reduce((s, d) => s + d.cents, 0);
+    const wk2 = days.slice(7).reduce((s, d) => s + d.cents, 0);
+    const delta = wk1 > 0 ? Math.round(((wk2 - wk1) / wk1) * 100) : (wk2 > 0 ? 100 : 0);
+    const head = h('div', { class: 'trendhead' },
+      h('span', { class: 'trendhead__wk' }, 'This week', h('b', { text: money(wk1) })),
+      h('span', { class: 'trendhead__wk' }, 'Next week', h('b', { text: money(wk2), style: 'color:var(--purple)' })),
+      h('span', { class: 'trendhead__delta ' + (delta >= 0 ? 'up' : 'down'), text: (delta >= 0 ? '▲ ' : '▼ ') + Math.abs(delta) + '%' }));
+    const spark = h('div', { class: 'spark' }, days.map((d) =>
+      h('span', { class: 'spark__bar' + (d.i >= 7 ? ' next' : ''), title: money(d.cents), style: { height: Math.max(2, Math.round((d.cents / max) * 72)) + 'px' } })));
+    const axis = h('div', { class: 'spark__axis' }, h('span', { text: 'This week' }), h('span', { text: 'Next week' }));
+    return tile('tile--2', 'var(--neon)', 'Revenue trend (booked)', 'trophy', head, spark, axis);
+  }
+
+  // Peak concurrency per site (a sweep over every booking's [start, end) in the
+  // fortnight) against the resource's capacity — how full each course gets at
+  // its busiest, not a whole-day total compared to a per-slot limit.
+  function occupancyTile(live) {
+    const bySite = new Map();
+    for (const b of live) {
+      const rk = pkgResourceKey(b.package_key);
+      if (!rk) continue;
+      if (!bySite.has(rk)) bySite.set(rk, []);
+      bySite.get(rk).push(b);
+    }
+    const rows = [...bySite.entries()].map(([rk, list]) => {
+      const cap = capByKey(rk);
+      const events = [];
+      for (const b of list) {
+        const start = dateIdx(b.local_date) * 1440 + toMin(b.local_start);
+        const g = b.guests_total || 0;
+        events.push([start, g], [start + (b.duration_min || 60), -g]);
+      }
+      events.sort((a, c) => a[0] - c[0] || a[1] - c[1]); // ends before starts at a tie
+      let cur = 0, peak = 0;
+      for (const [, d] of events) { cur += d; if (cur > peak) peak = cur; }
+      return { site: resourceName(rk), cap, peak, pct: cap ? Math.round((peak / cap) * 100) : 0 };
+    }).sort((a, b) => b.pct - a.pct);
+    const body = rows.length
+      ? h('div', { class: 'occ' }, rows.map((r, i) => {
+          const hot = r.pct >= 85;
+          return h('div', {},
+            h('div', { class: 'occrow__top' },
+              h('span', { class: 'occrow__name' }, icon(i === 0 ? 'witch' : 'ghost'), h('b', { text: r.site })),
+              h('span', { class: 'occrow__pct' + (hot ? ' hot' : ''), text: r.pct + '%' })),
+            h('span', { class: 'occrow__bar' }, h('span', { class: 'occrow__fill' + (hot ? ' hot' : ''), style: { width: Math.min(100, r.pct) + '%' } })),
+            h('p', { class: 'occrow__sub', text: `Peak ${r.peak} of ${r.cap} players at its busiest` }));
+        }))
+      : h('p', { class: 'empty', text: 'No upcoming bookings to measure.' });
+    return tile('tile--2', 'var(--purple)', 'Peak occupancy by site', 'pin', body);
   }
 
   function weekTile(days) {
