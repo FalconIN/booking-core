@@ -1,28 +1,48 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-NZ">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#07070c" />
     <title>Book a slot | The Witching Hour</title>
-    <meta name="description" content="Booking flow for The Witching Hour." />
+    <meta name="description" content="Book your haunted mini golf slot at The Witching Hour — Haunting Hutt (Upper Hutt) or Scary City (Te Aro)." />
     <link rel="stylesheet" href="/theme/tokens.css" />
     <link rel="stylesheet" href="/css/main.css" />
+    <link rel="stylesheet" href="./app.css" />
   </head>
-  <body data-page="app">
+  <body data-page="book">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="loader" id="loader" aria-hidden="true">
+      <div class="loader__title">The Witching Hour</div>
+      <div class="loader__sub">Opening the gates&hellip;</div>
+    </div>
+    <header id="site-header"></header>
+
     <main id="main">
-      <section class="hero">
-        <div class="hero__inner">
-          <div class="wrap">
-            <p class="eyebrow">Booking</p>
-            <h1 class="h-lg glow-green">The booking flow is being conjured</h1>
-            <p class="lead" style="margin-inline:auto;max-width:52ch">Location &rarr; date &rarr; time &rarr; tickets &rarr; course/deal &rarr; details &rarr; payment. Built in the next scope area, on the real booking engine.</p>
-            <div class="hero__cta"><a class="btn btn--ghost" href="/">Back to the site</a></div>
+      <section class="section">
+        <div class="wrap">
+          <div class="flow-intro">
+            <p class="eyebrow">Book</p>
+            <h1 class="h-lg glow-green">Book your fright</h1>
+            <p class="lead">Pick a site, choose your course or deal, grab a slot. Fake payment — this is a demo.</p>
           </div>
+
+          <div class="flow-layout" id="bookLayout">
+            <div class="flow-steps" id="steps"></div>
+            <aside class="flow-summary" id="summary"></aside>
+          </div>
+
+          <div id="confirm" class="hidden"></div>
         </div>
       </section>
     </main>
+
+    <footer id="site-footer"></footer>
+
+    <div id="live" class="visually-hidden" role="status" aria-live="polite"></div>
+
     <script src="/js/data.js" defer></script>
     <script src="/js/chrome.js" defer></script>
+    <script type="module" src="./booking-ui.js"></script>
   </body>
 </html>

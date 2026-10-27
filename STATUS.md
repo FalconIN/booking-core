@@ -616,14 +616,39 @@ scope area, per Kenan's phase-gate workflow.
   the site adds no new tests); verified visually in a browser (hero, cards,
   pricing table, greyed deals, voucher code round-trip).
 
+### Gate 3 (DONE): location-first booking flow app
+
+- `venues/witching-hour/app/` (`index.html`, `app.css`, `booking-ui.js`) — the
+  venue's own frontend driving the core headless controller (`/core-web/flow.js`
+  + `client.js`). Order: **location → course/deal → date → time → players →
+  (extras) → details → pay → confirmed**. The engine is package-first
+  (availability + price are per-package), so the course/deal precedes the date —
+  a faithful, bookable read of the brief's "location → date → time → tickets →
+  course/deal". Recorded in BRIEF.md.
+- Locations are a venue concept (engine has none): the two sites are the two
+  resources, and a package belongs to a site by its key prefix (`bt_` Haunting
+  Hutt, `wc_` Scary City). Course/deal step groups Courses vs Deals; the two
+  `available:false` deals render greyed-out, POA and non-selectable (and the
+  engine would refuse them anyway via `isSlotOfferable`).
+- **XXX 15+ gate** (the real `min_age`): XXX offers Adult/Teen only (no child
+  tier) and requires a "everyone is 15+" confirmation before Continue enables;
+  Combo carries a softer advisory note. Advisory/UI-enforced, as decided.
+- Live server quotes on every change (tickets, group size, add-ons); dev-token
+  sign-in; 15-min hold + fake-payment (`/dev/simulate-payment`) + webhook-style
+  confirmation. Resume-after-refresh and the single countdown come from the
+  controller. Sticky cart, mobile bar, reduced-motion safe, all DOM via
+  `createElement` (passes `static-rules`).
+- Verified end-to-end against the real engine (`VENUE_SLUG=witching-hour node
+  core/server.js`): booked a Classic round for 2 adults + 1 child + a cocktail,
+  $58.00 incl. GST, confirmed with a ref; and the XXX age gate blocks/clears
+  correctly. `npm run check` green at **421 tests**.
+
 ### Still to build (next gates)
 
-The location-first booking flow app (replacing the `/app/` placeholder; XXX 15+
-warning, greyed-out unavailable deals); the **faked-but-persistent** corporate
-enquiry inbox and voucher shop (enquiry lands in an admin inbox, voucher
-purchase persists its code — venue layer, no core change); a cheap location
-label on admin bookings; seeded fake bookings; then a full `npm run check` +
-demo walkthrough.
+The **faked-but-persistent** corporate enquiry inbox and voucher shop (enquiry
+lands in an admin inbox, voucher purchase persists its code — venue layer, no
+core change); a cheap location label on admin bookings; seeded fake bookings;
+then a full `npm run check` + demo walkthrough.
 
 ---
 

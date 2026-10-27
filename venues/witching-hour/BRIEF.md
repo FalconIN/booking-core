@@ -203,6 +203,13 @@ course/deal → details → fake payment → confirmation) → submit a **corpor
 **voucher** → open **admin** (today's bookings, enquiry inbox, one calendar). Seeded fake
 bookings so admin isn't empty. Mobile + desktop.
 
+**Implemented flow order (`app/booking-ui.js`):** location → **course/deal** → date → time →
+players/tickets → (extras) → details → fake payment → confirmation. The engine prices and
+checks availability per package, so the course/deal is chosen before the date rather than after
+— the same steps as the brief, reordered to stay bookable on the real engine. Time-restricted
+deals only ever show slots inside their window (the engine enforces it); the two
+`available: false` deals render greyed-out and non-selectable.
+
 ---
 
 ## 10. TODO(verify) — before this is anything but a mock
