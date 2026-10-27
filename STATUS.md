@@ -588,14 +588,42 @@ scope area, per Kenan's phase-gate workflow.
   — all flagged `TODO(verify)`.
 - Gate: `npm run check` green at **421 tests** (was 405; +16 new).
 
+### Gate 2 (DONE): horror theme + branded marketing site
+
+- **Theme** (`venues/witching-hour/theme/`): self-hosted **Creepster** (OFL,
+  Google Fonts v13 woff2, 28 KB) as the dripping display face + **Inter** for
+  body; `tokens.css` is near-black (`--bg #07070c`) with neon green `#1aff3c`
+  as the *only* action colour and hot-pink/purple/pumpkin secondary glows.
+  **Sharp corners throughout** (`--radius: 0`) per Kenan. Deliberately unlike
+  the repo's other mini-golf venue (lime/16px/Outfit) in concept, palette,
+  motion and display font.
+- **Marketing site** (`venues/witching-hour/site/`): Home, Pricing & Deals,
+  Locations, Vouchers, Why Choose Us, Contact (+ Corporate Ghouls enquiry),
+  Leaderboards, FAQ (+ pre-payment warnings), 404. Drifting fog/glow + neon
+  motes, a flicker loading screen, reveal-on-scroll (hardened with a scroll
+  sweep so a fast jump can't leave a section blank), full mobile menu. Footer
+  credit **"Demo built by VenueSetup"** on every page.
+- No photos (brief): every visual is CSS glow or an inline SVG motif. All DOM
+  built via `createElement` — passes `static-rules` "frontend never turns data
+  into markup". Prices/tiers come from the brief; the XXX round shows a "—"
+  child cell and the two switched-off deals render greyed-out "currently
+  unavailable". Reviews/leaderboards are clearly flagged demo data.
+- Demo stubs (presentational for now; made **persistent** in a later gate):
+  the Vouchers checkout issues a code client-side, and the Corporate Ghouls
+  form shows an inline confirmation. `/app/` is a branded placeholder until the
+  booking-flow gate.
+- Gate: `npm run check` green at **421 tests** (design is venue-owned, D11.1, so
+  the site adds no new tests); verified visually in a browser (hero, cards,
+  pricing table, greyed deals, voucher code round-trip).
+
 ### Still to build (next gates)
 
-Theme (self-hosted Creepster + a sans, neon-green-on-near-black tokens, sharp
-corners); the branded marketing site; the location-first booking flow app;
-the **faked-but-persistent** corporate enquiry inbox and voucher shop (enquiry
-lands in an inbox, voucher purchase returns a code — venue layer, no core
-change); a cheap location label on admin bookings; seeded fake bookings; then a
-full `npm run check` + demo walkthrough.
+The location-first booking flow app (replacing the `/app/` placeholder; XXX 15+
+warning, greyed-out unavailable deals); the **faked-but-persistent** corporate
+enquiry inbox and voucher shop (enquiry lands in an admin inbox, voucher
+purchase persists its code — venue layer, no core change); a cheap location
+label on admin bookings; seeded fake bookings; then a full `npm run check` +
+demo walkthrough.
 
 ---
 

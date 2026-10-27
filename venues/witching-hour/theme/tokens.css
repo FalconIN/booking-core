@@ -1,0 +1,138 @@
+/* The Witching Hour — design tokens.
+   Concept: campy glow-in-the-dark haunted mini golf. Near-black room, a single
+   neon-green blacklight glow, hot-pink / purple / pumpkin secondary glows,
+   dripping Creepster headlines, clean Inter body.
+
+   Shape language (Kenan, 2026-10-27): SHARP corners everywhere. Their real
+   site uses pills; the demo keeps the horror mood and drops all rounding, so
+   --radius is 0. This is deliberately nothing like the repo's other mini-golf
+   venue (lime / 16px-rounded / Outfit): different concept, palette, motion,
+   layout and display font. */
+
+@import url('/theme/fonts/faces.css');
+
+:root {
+  /* Colour — the dark room */
+  --bg: #07070c; /* page: near-black with a cold blue cast */
+  --bg-2: #0d0d15; /* raised cards / alternating bands */
+  --bg-3: #13131f; /* inputs, deeper panels */
+  --ink-veil: #050509; /* hero vignette / overlays */
+
+  /* Neon — the blacklight. Green is THE action colour; nothing else means "book". */
+  --neon: #1aff3c; /* primary CTA, focus, live glow */
+  --neon-dim: #14c230; /* hover / pressed */
+  --neon-soft: rgba(26, 255, 60, 0.16); /* fills, haloes */
+
+  /* Secondary glows — signage only, never a booking action */
+  --pink: #ff2fa8; /* hot pink */
+  --purple: #a24bff; /* witch purple */
+  --orange: #ff7a1a; /* pumpkin */
+
+  /* Text */
+  --white: #f3f4f8;
+  --muted: #9aa0b4; /* secondary text on dark */
+  --muted-dim: #5f647a;
+  --on-neon: #05140a; /* near-black text on a neon fill */
+
+  /* Lines & light */
+  --line: rgba(255, 255, 255, 0.10);
+  --line-strong: rgba(26, 255, 60, 0.35);
+  --glow-neon: 0 0 24px rgba(26, 255, 60, 0.55);
+  --glow-pink: 0 0 24px rgba(255, 47, 168, 0.5);
+  --glow-purple: 0 0 28px rgba(162, 75, 255, 0.5);
+  --shadow: 0 24px 60px -28px rgba(0, 0, 0, 0.9);
+
+  /* Type */
+  --font-display: 'Creepster', 'Impact', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --fs-eyebrow: 0.74rem;
+
+  /* Shape & layout — sharp */
+  --radius: 0px;
+  --radius-sm: 0px;
+  --maxw: 1180px;
+  --gutter: clamp(16px, 5vw, 48px);
+  --header-h: 72px;
+
+  /* Motion */
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+  overflow-x: hidden;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--white);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Creepster is a display face: large, loose tracking, never bold (it has one
+   weight). Body headings fall back to Inter where a horror face would hurt
+   legibility (set per-component). */
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  line-height: 1.02;
+  letter-spacing: 0.01em;
+  margin: 0;
+}
+
+p {
+  margin: 0;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--neon);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--neon);
+  color: var(--on-neon);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

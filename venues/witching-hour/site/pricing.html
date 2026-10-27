@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#07070c" />
+    <title>Pricing &amp; Deals | The Witching Hour</title>
+    <meta name="description" content="Per-person pricing and every deal across Haunting Hutt and Scary City — Family Pass, Mates &amp; Dates, Creaky Bones, Wicked Wednesdays and more." />
+    <link rel="stylesheet" href="/theme/tokens.css" />
+    <link rel="stylesheet" href="/css/main.css" />
+  </head>
+  <body data-page="pricing">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="loader" id="loader" aria-hidden="true">
+      <div class="loader__title">The Witching Hour</div>
+      <div class="loader__sub">Counting the coins&hellip;</div>
+    </div>
+    <header id="site-header"></header>
+
+    <main id="main">
+      <section class="section">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <p class="eyebrow">Pricing &amp; Deals</p>
+            <h1 class="h-lg">Every price, every curse</h1>
+            <p class="lead">Rounds are priced per person. Deals are flat. Prices are from the brief and still to be confirmed with the venue.</p>
+          </div>
+          <table class="ptable reveal" id="priceTable"></table>
+          <p class="form__note" style="margin-top:12px">Tiers: teen 13&ndash;17 · child 5&ndash;12 · under-12s need a paying adult. The XXX course is 15+ and has no child price.</p>
+        </div>
+      </section>
+
+      <section class="section section--band">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <p class="eyebrow">The deals</p>
+            <h2 class="h-lg">Haunting Hutt &amp; Scary City specials</h2>
+            <p class="lead">Time-restricted deals (Creaky Bones, Little Critters, Wicked Wednesdays) are only bookable inside their window. Greyed-out deals are currently unavailable.</p>
+          </div>
+          <div class="deal-grid" id="dealsGrid"></div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="wrap">
+          <div class="cta-banner reveal" id="corporateStrip" style="text-align:center"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer id="site-footer"></footer>
+    <script src="js/data.js" defer></script>
+    <script src="js/chrome.js" defer></script>
+    <script src="js/pricing.js" defer></script>
+  </body>
+</html>

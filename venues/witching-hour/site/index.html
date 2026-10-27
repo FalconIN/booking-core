@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#07070c" />
+    <title>The Witching Hour | Glow-in-the-dark haunted mini golf</title>
+    <meta name="description" content="Campy glow-in-the-dark haunted mini golf in the Wellington region. Two sites: Haunting Hutt (Upper Hutt) and Scary City (Te Aro). Book a slot, grab a deal, buy a voucher." />
+    <link rel="stylesheet" href="/theme/tokens.css" />
+    <link rel="stylesheet" href="/css/main.css" />
+  </head>
+  <body data-page="home">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <div class="loader" id="loader" aria-hidden="true">
+      <div class="loader__title">The Witching Hour</div>
+      <div class="loader__sub">Summoning the course&hellip;</div>
+    </div>
+
+    <header id="site-header"></header>
+
+    <main id="main">
+      <!-- Hero -->
+      <section class="hero">
+        <div class="hero__inner">
+          <div class="wrap">
+            <p class="eyebrow hero__kicker">Upper Hutt &amp; Te Aro, Wellington</p>
+            <h1 class="h-xl">Join the<br /><span class="glow-green">spooktacular</span> fun</h1>
+            <p class="lead" style="margin-inline:auto;max-width:56ch">Glow-in-the-dark haunted mini golf. Blacklight, fog and 39 cursed holes across two Wellington sites. Family friendly by day, 15+ after dark.</p>
+            <div class="hero__cta">
+              <a class="btn btn--primary" href="/app/">Book a slot</a>
+              <a class="btn btn--ghost" href="/pricing.html">See pricing &amp; deals</a>
+            </div>
+            <div class="hero__meta">
+              <span><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg> 2 haunted sites</span>
+              <span><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> Walk-ins welcome</span>
+              <span class="stars">&starf; 4.9 from 140 reviews</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Audience cards -->
+      <section class="section section--band">
+        <div class="wrap">
+          <div class="section-head section-head--center reveal">
+            <p class="eyebrow">Who&rsquo;s brave enough?</p>
+            <h2 class="h-lg">Pick your poison</h2>
+          </div>
+          <div class="cards" id="cards"></div>
+        </div>
+      </section>
+
+      <!-- Featured deals -->
+      <section class="section">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <p class="eyebrow">Haunting Hutt &amp; Scary City</p>
+            <h2 class="h-lg">Deals worth dying for</h2>
+            <p class="lead">A taste of the specials. Time-restricted deals only show when they&rsquo;re playable.</p>
+          </div>
+          <div class="deal-grid" id="featuredDeals"></div>
+          <p class="mt-m"><a class="textlink" href="/pricing.html">See every deal &amp; price &rarr;</a></p>
+        </div>
+      </section>
+
+      <!-- Reviews -->
+      <section class="section section--band">
+        <div class="wrap">
+          <div class="section-head section-head--center reveal">
+            <h2 class="h-lg"><span class="stars">&starf;</span> 4.9 from 140 frights</h2>
+            <p class="lead" style="margin-inline:auto">What the survivors say. <span class="muted">(Demo reviews.)</span></p>
+          </div>
+        </div>
+        <div class="marquee reveal" aria-label="Guest reviews">
+          <div class="marquee__track" id="reviewTrack"></div>
+        </div>
+      </section>
+
+      <!-- Why preview -->
+      <section class="section">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <p class="eyebrow">Why choose us</p>
+            <h2 class="h-lg">Not your nan&rsquo;s mini golf</h2>
+          </div>
+          <div class="cards" id="whyPreview"></div>
+          <p class="mt-m"><a class="textlink" href="/why.html">All the reasons &rarr;</a></p>
+        </div>
+      </section>
+
+      <!-- CTA -->
+      <section class="section">
+        <div class="wrap">
+          <div class="cta-banner reveal">
+            <h2 class="h-lg">Ready to get spooked?</h2>
+            <p class="lead" style="margin-inline:auto;max-width:48ch">Grab a slot at Haunting Hutt or Scary City. The fog is waiting.</p>
+            <div class="hero__cta">
+              <a class="btn btn--primary" href="/app/">Book a slot</a>
+              <a class="btn btn--ghost" href="/vouchers.html">Gift a fright</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer id="site-footer"></footer>
+
+    <script src="js/data.js" defer></script>
+    <script src="js/chrome.js" defer></script>
+    <script src="js/home.js" defer></script>
+  </body>
+</html>
