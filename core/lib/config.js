@@ -259,6 +259,18 @@ const PackageSchema = z.object({
   // Set it and the admin marks every place that money appears, so nobody
   // quotes a placeholder to a customer or believes it in a demo.
   price_placeholder: z.boolean().default(false),
+  // A package the venue is not currently selling (e.g. a seasonal deal that is
+  // off). Defaults true so every existing venue is unchanged. When false the
+  // engine refuses to offer or book it (see isSlotOfferable) but still serves it
+  // in public config, flagged, so a site can show it greyed-out rather than
+  // vanishing. Import bypasses the offer check, so historical rows still load.
+  available: z.boolean().default(true),
+  // Optional advisory minimum age for the whole party (e.g. a 15+ course).
+  // Carried through to public config for the venue app to warn on; the engine
+  // does not hard-block on it (the age of a guest isn't part of a booking), so
+  // enforcement is the venue UI's job. A hard block would need an age captured
+  // per booking — out of scope until a venue actually needs it.
+  min_age: z.number().int().positive().optional(),
   guests: z.object({
     min: z.number().int().positive(),
     max: z.number().int().positive(),

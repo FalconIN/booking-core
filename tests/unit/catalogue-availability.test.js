@@ -103,6 +103,29 @@ describe('isSlotOfferable: day and window rules', () => {
   });
 });
 
+describe('isSlotOfferable: package availability toggle', () => {
+  test('a switched-off package is never offerable, even on an otherwise-valid slot', () => {
+    const config = configWith({});
+    config.packages[0].available = false;
+    const time = fixedNow('2025-12-01T00:00:00Z');
+    assert.equal(isSlotOfferable({ config, packageKey: 'pkg', localDate: '2026-01-19', localStart: '17:30', time }), false);
+  });
+
+  test('available defaults to true after validation, so the same slot stays offerable', () => {
+    const config = configWith({});
+    assert.equal(config.packages[0].available, true);
+    const time = fixedNow('2025-12-01T00:00:00Z');
+    assert.equal(isSlotOfferable({ config, packageKey: 'pkg', localDate: '2026-01-19', localStart: '17:30', time }), true);
+  });
+
+  test('min_age does not affect offerability (advisory only, enforced in the venue UI)', () => {
+    const config = configWith({});
+    config.packages[0].min_age = 15;
+    const time = fixedNow('2025-12-01T00:00:00Z');
+    assert.equal(isSlotOfferable({ config, packageKey: 'pkg', localDate: '2026-01-19', localStart: '17:30', time }), true);
+  });
+});
+
 describe('isSlotOfferable: lead time and max advance', () => {
   test('rejects a slot inside the lead_time_hours window', () => {
     const config = configWith({ lead_time_hours: 24 });

@@ -1,0 +1,476 @@
+{
+  "venue": {
+    "slug": "witching-hour",
+    "name": "The Witching Hour",
+    "timezone": "Pacific/Auckland",
+    "currency": "NZD",
+    "locale": "en-NZ",
+    "domains": ["thewitchinghour.co.nz"],
+    "contact": { "email": "TODO", "phone": "TODO" }
+  },
+  "tax": {
+    "gst_registered": true,
+    "rate": 0.15,
+    "prices_include_tax": true,
+    "number": "TODO"
+  },
+  "resources": [
+    { "key": "brewtown", "name": "Brewtown, Upper Hutt", "kind": "space", "capacity": 40, "exclusive": false },
+    { "key": "wgtn_city", "name": "Wellington City, Te Aro", "kind": "space", "capacity": 24, "exclusive": false }
+  ],
+  "packages": [
+    {
+      "key": "bt_classic",
+      "name": "Classic Course",
+      "pricing": {
+        "model": "ticket_tiers",
+        "tiers": [
+          { "key": "adult", "name": "Adult", "price_cents": 1800, "counts_as": "adult" },
+          { "key": "teen", "name": "Teen (13–17)", "price_cents": 1500, "counts_as": "adult" },
+          { "key": "child", "name": "Child (5–12)", "price_cents": 1000, "counts_as": "child" }
+        ]
+      },
+      "guests": { "min": 1, "max": 20, "children_input": "stepper" },
+      "duration_min": 60,
+      "buffer_before_min": 0,
+      "buffer_after_min": 0,
+      "consumes": [{ "resource": "brewtown", "units": "per_guest" }],
+      "availability": {
+        "days": ["tue", "wed", "thu", "fri", "sat", "sun"],
+        "windows": [{ "from": "11:00", "to": "20:00" }],
+        "slot_interval_min": 30,
+        "lead_time_hours": 0,
+        "max_advance_days": 180,
+        "overrides": [
+          { "days": ["fri", "sat"], "windows": [{ "from": "11:00", "to": "21:30" }], "slot_interval_min": 30 },
+          { "days": ["sun"], "windows": [{ "from": "11:00", "to": "18:30" }], "slot_interval_min": 30 }
+        ]
+      },
+      "requires_food_choice": false,
+      "addons": ["cocktail", "lolly_bag"]
+    },
+    {
+      "key": "bt_xxx",
+      "name": "XXX Course",
+      "min_age": 15,
+      "pricing": {
+        "model": "ticket_tiers",
+        "tiers": [
+          { "key": "adult", "name": "Adult", "price_cents": 1800, "counts_as": "adult" },
+          { "key": "teen", "name": "Teen (15–17)", "price_cents": 1500, "counts_as": "adult" }
+        ]
+      },
+      "guests": { "min": 1, "max": 20, "children_input": "stepper" },
+      "duration_min": 60,
+      "buffer_before_min": 0,
+      "buffer_after_min": 0,
+      "consumes": [{ "resource": "brewtown", "units": "per_guest" }],
+      "availability": {
+        "days": ["tue", "wed", "thu", "fri", "sat", "sun"],
+        "windows": [{ "from": "11:00", "to": "20:00" }],
+        "slot_interval_min": 30,
+        "lead_time_hours": 0,
+        "max_advance_days": 180,
+        "overrides": [
+          { "days": ["fri", "sat"], "windows": [{ "from": "11:00", "to": "21:30" }], "slot_interval_min": 30 },
+          { "days": ["sun"], "windows": [{ "from": "11:00", "to": "18:30" }], "slot_interval_min": 30 }
+        ]
+      },
+      "requires_food_choice": false,
+      "addons": ["cocktail", "lolly_bag"]
+    },
+    {
+      "key": "bt_combo",
+      "name": "Combo — Both Courses (26 holes)",
+      "pricing": {
+        "model": "ticket_tiers",
+        "tiers": [
+          { "key": "adult", "name": "Adult", "price_cents": 3000, "counts_as": "adult" },
+          { "key": "teen", "name": "Teen (13–17)", "price_cents": 2500, "counts_as": "adult" },
+          { "key": "child", "name": "Child (5–12)", "price_cents": 2000, "counts_as": "child" }
+        ]
+      },
+      "guests": { "min": 1, "max": 20, "children_input": "stepper" },
+      "duration_min": 90,
+      "buffer_before_min": 0,
+      "buffer_after_min": 0,
+      "consumes": [{ "resource": "brewtown", "units": "per_guest" }],
+      "availability": {
+        "days": ["tue", "wed", "thu", "fri", "sat", "sun"],
+        "windows": [{ "from": "11:00", "to": "20:00" }],
+        "slot_interval_min": 30,
+        "lead_time_hours": 0,
+        "max_advance_days": 180,
+        "overrides": [
+          { "days": ["fri", "sat"], "windows": [{ "from": "11:00", "to": "21:30" }], "slot_interval_min": 30 },
+          { "days": ["sun"], "windows": [{ "from": "11:00", "to": "18:30" }], "slot_interval_min": 30 }
+        ]
+      },
+      "requires_food_choice": false,
+      "addons": ["cocktail", "lolly_bag"]
+    },
+    {
+      "key": "wc_round",
+      "name": "Wellington City Course (13 holes)",
+      "pricing": {
+        "model": "ticket_tiers",
+        "tiers": [
+          { "key": "adult", "name": "Adult", "price_cents": 1800, "counts_as": "adult" },
+          { "key": "teen", "name": "Teen (13–17)", "price_cents": 1500, "counts_as": "adult" },
+          { "key": "child", "name": "Child (5–12)", "price_cents": 1000, "counts_as": "child" }
+        ]
+      },
+      "guests": { "min": 1, "max": 20, "children_input": "stepper" },
+      "duration_min": 60,
+      "buffer_before_min": 0,
+      "buffer_after_min": 0,
+      "consumes": [{ "resource": "wgtn_city", "units": "per_guest" }],
+      "availability": {
+        "days": ["tue", "wed", "thu", "fri", "sat", "sun"],
+        "windows": [{ "from": "14:00", "to": "21:00" }],
+        "slot_interval_min": 30,
+        "lead_time_hours": 0,
+        "max_advance_days": 180,
+        "overrides": [
+          { "days": ["fri"], "windows": [{ "from": "14:00", "to": "22:30" }], "slot_interval_min": 30 },
+          { "days": ["sat"], "windows": [{ "from": "12:00", "to": "22:30" }], "slot_interval_min": 30 },
+          { "days": ["sun"], "windows": [{ "from": "12:00", "to": "17:30" }], "slot_interval_min": 30 }
+        ]
+      },
+      "requires_food_choice": false,
+      "addons": ["cocktail", "lolly_bag"]
+    },
+    {
+      "key": "bt_family_pass",
+      "name": "Family Pass",
+      "pricing": { "model": "flat", "flat_cents": 5500 },
+      "guests": { "min": 4, "max": 4, "children_input": "stepper" },
+      "duration_min": 60,
+      "buffer_before_min": 0,
+      "buffer_after_min": 0,
+      "consumes": [{ "resource": "brewtown", "units": "per_guest" }],
+      "availability": {
+        "days": ["tue", "wed", "thu", "fri", "sat", "sun"],
+        "windows": [{ "from": "11:00", "to": "20:00" }],
+        "slot_interval_min": 30,
+        "lead_time_hours": 0,
+        "max_advance_days": 180,
+        "overrides": [
+          { "days": ["fri", "sat"], "windows": [{ "from": "11:00", "to": "21:30" }], "slot_interval_min": 30 },
+          { "days": ["sun"], "windows": [{ "from": "11:00", "to": "18:30" }], "slot_interval_min": 30 }
+        ]
+      },
+      "requires_food_choice": false,
+      "addons": ["cocktail", "lolly_bag"]
+    },
+    {
+      "key": "wc_family_pass",
+      "name": "Family Pass",
+      "pricing": { "model": "flat", "flat_cents": 5500 },
+      "guests": { "min": 4, "max": 4, "children_input": "stepper" },
+      "duration_min": 60,
+      "buffer_before_min": 0,
+      "buffer_after_min": 0,
+      "consumes": [{ "resource": "wgtn_city", "units": "per_guest" }],
+      "availability": {
+        "days": ["tue", "wed", "thu", "fri", "sat", "sun"],
+        "windows": [{ "from": "14:00", "to": "21:00" }],
+        "slot_interval_min": 30,
+        "lead_time_hours": 0,
+        "max_advance_days": 180,
+        "overrides": [
+          { "days": ["fri"], "windows": [{ "from": "14:00", "to": "22:30" }], "slot_interval_min": 30 },
+          { "days": ["sat"], "windows": [{ "from": "12:00", "to": "22:30" }], "slot_interval_min": 30 },
+          { "days": ["sun"], "windows": [{ "from": "12:00", "to": "17:30" }], "slot_interval_min": 30 }
+        ]
+      },
+      "requires_food_choice": false,
+      "addons": ["cocktail", "lolly_bag"]
+    },
+    {
+      "key": "bt_mates_dates",
+      "name": "Mates and Dates",
+      "pricing": { "model": "flat", "flat_cents": 10000 },
+      "guests": { "min": 4, "max": 4, "children_input": "stepper" },
+      "duration_min": 90,
+      "buffer_before_min": 0,
+      "buffer_after_min": 15,
+      "consumes": [{ "resource": "brewtown", "units": "per_guest" }],
+      "availability": {
+        "days": ["tue", "wed", "thu", "fri", "sat", "sun"],
+        "windows": [{ "from": "11:00", "to": "20:00" }],
+        "slot_interval_min": 30,
+        "lead_time_hours": 0,
+        "max_advance_days": 180,
+        "overrides": [
+          { "days": ["fri", "sat"], "windows": [{ "from": "11:00", "to": "21:30" }], "slot_interval_min": 30 },
+          { "days": ["sun"], "windows": [{ "from": "11:00", "to": "18:30" }], "slot_interval_min": 30 }
+        ]
+      },
+      "requires_food_choice": false,
+      "addons": ["lolly_bag"]
+    },
+    {
+      "key": "wc_mates_dates",
+      "name": "Mates and Dates",
+      "pricing": { "model": "flat", "flat_cents": 10000 },
+      "guests": { "min": 4, "max": 4, "children_input": "stepper" },
+      "duration_min": 90,
+      "buffer_before_min": 0,
+      "buffer_after_min": 15,
+      "consumes": [{ "resource": "wgtn_city", "units": "per_guest" }],
+      "availability": {
+        "days": ["tue", "wed", "thu", "fri", "sat", "sun"],
+        "windows": [{ "from": "14:00", "to": "21:00" }],
+        "slot_interval_min": 30,
+        "lead_time_hours": 0,
+        "max_advance_days": 180,
+        "overrides": [
+          { "days": ["fri"], "windows": [{ "from": "14:00", "to": "22:30" }], "slot_interval_min": 30 },
+          { "days": ["sat"], "windows": [{ "from": "12:00", "to": "22:30" }], "slot_interval_min": 30 },
+          { "days": ["sun"], "windows": [{ "from": "12:00", "to": "17:30" }], "slot_interval_min": 30 }
+        ]
+      },
+      "requires_food_choice": false,
+      "addons": ["lolly_bag"]
+    },
+    {
+      "key": "bt_creaky_bones",
+      "name": "Creaky Bones (1 round + 1 drink, 6–7pm)",
+      "pricing": { "model": "flat", "flat_cents": 2500 },
+      "guests": { "min": 1, "max": 1, "children_input": "stepper" },
+      "duration_min": 60,
+      "buffer_before_min": 0,
+      "buffer_after_min": 0,
+      "consumes": [{ "resource": "brewtown", "units": "per_guest" }],
+      "availability": {
+        "days": ["tue", "wed", "thu", "fri", "sat", "sun"],
+        "windows": [{ "from": "18:00", "to": "19:00" }],
+        "slot_interval_min": 60,
+        "lead_time_hours": 0,
+        "max_advance_days": 180
+      },
+      "requires_food_choice": false,
+      "addons": []
+    },
+    {
+      "key": "wc_creaky_bones",
+      "name": "Creaky Bones (1 round + 1 drink, 6–7pm)",
+      "pricing": { "model": "flat", "flat_cents": 2500 },
+      "guests": { "min": 1, "max": 1, "children_input": "stepper" },
+      "duration_min": 60,
+      "buffer_before_min": 0,
+      "buffer_after_min": 0,
+      "consumes": [{ "resource": "wgtn_city", "units": "per_guest" }],
+      "availability": {
+        "days": ["tue", "wed", "thu", "fri", "sat"],
+        "windows": [{ "from": "18:00", "to": "19:00" }],
+        "slot_interval_min": 60,
+        "lead_time_hours": 0,
+        "max_advance_days": 180
+      },
+      "requires_food_choice": false,
+      "addons": []
+    },
+    {
+      "key": "bt_little_critters",
+      "name": "Little Critters (all ages, 3–4pm)",
+      "pricing": { "model": "flat", "flat_cents": 1000 },
+      "guests": { "min": 1, "max": 1, "children_input": "stepper" },
+      "duration_min": 60,
+      "buffer_before_min": 0,
+      "buffer_after_min": 0,
+      "consumes": [{ "resource": "brewtown", "units": "per_guest" }],
+      "availability": {
+        "days": ["tue", "wed", "thu", "fri", "sat", "sun"],
+        "windows": [{ "from": "15:00", "to": "16:00" }],
+        "slot_interval_min": 60,
+        "lead_time_hours": 0,
+        "max_advance_days": 180
+      },
+      "requires_food_choice": false,
+      "addons": []
+    },
+    {
+      "key": "wc_little_critters",
+      "name": "Little Critters (all ages, 3–4pm)",
+      "pricing": { "model": "flat", "flat_cents": 1000 },
+      "guests": { "min": 1, "max": 1, "children_input": "stepper" },
+      "duration_min": 60,
+      "buffer_before_min": 0,
+      "buffer_after_min": 0,
+      "consumes": [{ "resource": "wgtn_city", "units": "per_guest" }],
+      "availability": {
+        "days": ["tue", "wed", "thu", "fri", "sat", "sun"],
+        "windows": [{ "from": "15:00", "to": "16:00" }],
+        "slot_interval_min": 60,
+        "lead_time_hours": 0,
+        "max_advance_days": 180
+      },
+      "requires_food_choice": false,
+      "addons": []
+    },
+    {
+      "key": "bt_wicked_wednesdays",
+      "name": "Wicked Wednesdays (all ages, 1–5pm Wed)",
+      "pricing": { "model": "flat", "flat_cents": 1300 },
+      "guests": { "min": 1, "max": 1, "children_input": "stepper" },
+      "duration_min": 60,
+      "buffer_before_min": 0,
+      "buffer_after_min": 0,
+      "consumes": [{ "resource": "brewtown", "units": "per_guest" }],
+      "availability": {
+        "days": ["wed"],
+        "windows": [{ "from": "13:00", "to": "17:00" }],
+        "slot_interval_min": 60,
+        "lead_time_hours": 0,
+        "max_advance_days": 180
+      },
+      "requires_food_choice": false,
+      "addons": []
+    },
+    {
+      "key": "bt_eternal_putters",
+      "name": "Eternal Putters (2 players, both courses, 2 drinks)",
+      "pricing": { "model": "flat", "flat_cents": 7000 },
+      "guests": { "min": 2, "max": 2, "children_input": "stepper" },
+      "duration_min": 90,
+      "buffer_before_min": 0,
+      "buffer_after_min": 15,
+      "consumes": [{ "resource": "brewtown", "units": "per_guest" }],
+      "availability": {
+        "days": ["tue", "wed", "thu", "fri", "sat", "sun"],
+        "windows": [{ "from": "11:00", "to": "20:00" }],
+        "slot_interval_min": 30,
+        "lead_time_hours": 0,
+        "max_advance_days": 180,
+        "overrides": [
+          { "days": ["fri", "sat"], "windows": [{ "from": "11:00", "to": "21:30" }], "slot_interval_min": 30 },
+          { "days": ["sun"], "windows": [{ "from": "11:00", "to": "18:30" }], "slot_interval_min": 30 }
+        ]
+      },
+      "requires_food_choice": false,
+      "addons": ["lolly_bag"]
+    },
+    {
+      "key": "bt_happy_gilmore",
+      "name": "Happy Gilmore Package (4 players, both courses, 8 drinks)",
+      "pricing": { "model": "flat", "flat_cents": 18000 },
+      "guests": { "min": 4, "max": 4, "children_input": "stepper" },
+      "duration_min": 120,
+      "buffer_before_min": 0,
+      "buffer_after_min": 15,
+      "consumes": [{ "resource": "brewtown", "units": "per_guest" }],
+      "availability": {
+        "days": ["tue", "wed", "thu", "fri", "sat", "sun"],
+        "windows": [{ "from": "11:00", "to": "20:00" }],
+        "slot_interval_min": 30,
+        "lead_time_hours": 0,
+        "max_advance_days": 180,
+        "overrides": [
+          { "days": ["fri", "sat"], "windows": [{ "from": "11:00", "to": "21:30" }], "slot_interval_min": 30 },
+          { "days": ["sun"], "windows": [{ "from": "11:00", "to": "18:30" }], "slot_interval_min": 30 }
+        ]
+      },
+      "requires_food_choice": false,
+      "addons": ["lolly_bag"]
+    },
+    {
+      "key": "bt_love_at_first_bite",
+      "name": "Love at First Bite (2 players, 2 cocktails, 1 pizza)",
+      "available": false,
+      "price_placeholder": true,
+      "pricing": { "model": "flat", "flat_cents": 9900 },
+      "guests": { "min": 2, "max": 2, "children_input": "stepper" },
+      "duration_min": 120,
+      "buffer_before_min": 0,
+      "buffer_after_min": 15,
+      "consumes": [{ "resource": "brewtown", "units": "per_guest" }],
+      "availability": {
+        "days": ["fri", "sat"],
+        "windows": [{ "from": "17:00", "to": "20:00" }],
+        "slot_interval_min": 30,
+        "lead_time_hours": 0,
+        "max_advance_days": 180
+      },
+      "requires_food_choice": false,
+      "addons": []
+    },
+    {
+      "key": "bt_hungry_gilmore",
+      "name": "Hungry Gilmore (Happy Gilmore + 4 pizzas)",
+      "available": false,
+      "price_placeholder": true,
+      "pricing": { "model": "flat", "flat_cents": 19900 },
+      "guests": { "min": 4, "max": 4, "children_input": "stepper" },
+      "duration_min": 120,
+      "buffer_before_min": 0,
+      "buffer_after_min": 15,
+      "consumes": [{ "resource": "brewtown", "units": "per_guest" }],
+      "availability": {
+        "days": ["tue", "wed", "thu", "fri", "sat", "sun"],
+        "windows": [{ "from": "11:00", "to": "20:00" }],
+        "slot_interval_min": 30,
+        "lead_time_hours": 0,
+        "max_advance_days": 180
+      },
+      "requires_food_choice": false,
+      "addons": []
+    }
+  ],
+  "addons": [
+    {
+      "key": "cocktail",
+      "name": "Temperance Bar Cocktail",
+      "unit_price_cents": 1200,
+      "charge_at": "checkout",
+      "selection": "single",
+      "variants": [{ "key": "standard", "name": "Spooky cocktail", "price_delta_cents": 0, "dietary": [] }]
+    },
+    {
+      "key": "lolly_bag",
+      "name": "Trick-or-Treat Lolly Bag",
+      "unit_price_cents": 800,
+      "charge_at": "checkout",
+      "selection": "single",
+      "variants": [{ "key": "standard", "name": "Lolly bag", "price_delta_cents": 0, "dietary": [] }]
+    }
+  ],
+  "payments": {
+    "options": ["full"],
+    "hold_minutes": 15,
+    "processing_extension_minutes": 10
+  },
+  "policies": {
+    "customer_edit_cutoff_hours": 48,
+    "max_concurrent_holds_per_customer": 3,
+    "refund": [
+      { "hours_before": 48, "percent": 100 },
+      { "hours_before": 0, "percent": 0 }
+    ]
+  },
+  "notifications": {
+    "sms": { "enabled": false },
+    "email": { "enabled": true },
+    "reminder_hours_before": [24],
+    "templates": "TODO"
+  },
+  "branding": {
+    "accent_color": "#1aff3c"
+  },
+  "todo": [
+    "DEMO MOCK: this whole venue is a sales-demo mock for a call with owner Clay. Fake data, fake payments, fake notifications. Footer credit 'Demo built by VenueSetup'. See venues/witching-hour/BRIEF.md.",
+    "CONTACT: venue email and phone are not in the brief. TODO(verify) venue.contact.",
+    "GST: assumed registered, prices GST-inclusive. TODO(verify) gst status and tax.number.",
+    "CAPACITIES: brewtown 40 and wgtn_city 24 are PLACEHOLDERS. TODO(verify) real concurrent-player capacity per location. (Locations are modelled as one resource each; the Classic/XXX/Combo course split is a package concept, not separate capacity pools.)",
+    "PRICES: per-person and deal prices are from the public site, not confirmed with Clay. TODO(verify) every price.",
+    "AGE RULE CONTRADICTION: XXX is 15+ (min_age 15, no child tier, app warns). Combo includes the 15+ XXX course yet the brief lists a child price for Combo, so Combo carries NO min_age and keeps all tiers. TODO(verify) the real age rule for XXX and Combo.",
+    "SLOT CADENCE: a round is modelled at 60 min on 30-min slots, so the last start is 60 min before close, not the brief's 'last game 30 min before close'. TODO(verify) round duration and last-start rule.",
+    "FAMILY PASS: modelled as a flat $55 party of 4; the 'lollies / 2nd round half price' (Brewtown) and the '2 adults + 2 kids under 16 OR 3 kids under 12' (Wellington) composition rules are copy only, not enforced. TODO(verify).",
+    "DEALS WITH DRINKS/FOOD: 'N drinks', cocktails and pizza included in deals are copy, not priced lines (no real bar/kitchen integration).",
+    "WICKED WEDNESDAYS / LITTLE CRITTERS / CREAKY BONES: modelled as single-person flat deals in their time windows. TODO(verify) whether they are per-person admission that should scale with group size.",
+    "REFUND POLICY: placeholder 100% before 48h / 0% after. Real policy unknown. TODO(verify). ('No refunds if too scary' is brand copy, not policy.)",
+    "CORPORATE GHOULS: course+drink or whole-venue hire, POA, enquiry-form only — deliberately NOT a bookable package. Handled by the faked corporate enquiry form.",
+    "PRE-PAYMENT INFO (site copy, shown before paying): no refunds if too scary; strobe hole (epilepsy, tell staff); uneven floor / footwear; don't touch props; no dogs; fog not guaranteed."
+  ]
+}

@@ -88,6 +88,12 @@ export function isSlotOfferable({ config, packageKey, localDate, localStart, tim
   const pkg = config.packages.find((p) => p.key === packageKey);
   if (!pkg) throw badRequest(`unknown package key "${packageKey}"`);
 
+  // A package the venue has switched off is never offered or bookable. This is
+  // the single enforcement point: listAvailability filters on it and
+  // createBooking's offer check (web/admin) rejects on it; import skips that
+  // check, so historical rows for a now-off package still import.
+  if (pkg.available === false) return false;
+
   const weekday = time.localWeekday(localDate);
   const rule = effectiveRuleForWeekday(pkg.availability, weekday, localDate);
   if (!rule) return false;

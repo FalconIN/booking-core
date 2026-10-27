@@ -147,6 +147,48 @@ describe('venue config schema', () => {
   });
 });
 
+// Two additive package fields for multi-concept venues (e.g. witching-hour):
+// `available` (switch a package off) and `min_age` (advisory age limit). Both
+// default-safe so every existing venue validates and behaves identically.
+describe('package availability + min_age fields', () => {
+  test('available defaults to true when omitted', () => {
+    const parsed = validateVenueConfig(validConfig());
+    assert.equal(parsed.packages[0].available, true);
+  });
+
+  test('accepts available: false', () => {
+    const cfg = validConfig();
+    cfg.packages[0].available = false;
+    assert.equal(validateVenueConfig(cfg).packages[0].available, false);
+  });
+
+  test('min_age is absent by default', () => {
+    const parsed = validateVenueConfig(validConfig());
+    assert.equal(parsed.packages[0].min_age, undefined);
+  });
+
+  test('accepts a positive integer min_age', () => {
+    const cfg = validConfig();
+    cfg.packages[0].min_age = 15;
+    assert.equal(validateVenueConfig(cfg).packages[0].min_age, 15);
+  });
+
+  test('rejects a zero, negative or fractional min_age', () => {
+    for (const bad of [0, -1, 15.5]) {
+      const cfg = validConfig();
+      cfg.packages[0].min_age = bad;
+      assert.throws(() => validateVenueConfig(cfg));
+    }
+  });
+
+  test('the config hash changes when a package is switched off', () => {
+    const a = validateVenueConfig(validConfig());
+    const cfgB = validConfig();
+    cfgB.packages[0].available = false;
+    assert.notEqual(computeConfigHash(a), computeConfigHash(validateVenueConfig(cfgB)));
+  });
+});
+
 function allTemplates(overrides = {}) {
   const base = { sms: 'Hi {{name}}, your booking {{ref}} is confirmed for {{date}} {{time}}.' };
   return {
@@ -327,5 +369,12 @@ describe('loadVenueConfig against real venues/ directory', () => {
   test('rebound validates', () => {
     const { config } = loadVenueConfig('rebound');
     assert.equal(config.venue.slug, 'rebound');
+  });
+
+  test('wellyputt validates and every package defaults to available (new field is backward compatible)', () => {
+    const { config } = loadVenueConfig('wellyputt');
+    assert.equal(config.venue.slug, 'wellyputt');
+    assert.ok(config.packages.length > 0);
+    assert.ok(config.packages.every((p) => p.available === true), 'packages with no `available` key default to true');
   });
 });

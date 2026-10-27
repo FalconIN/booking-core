@@ -554,6 +554,51 @@ so live exposure is nil. **Revisit before the first deployment** — DECISIONS
 
 ---
 
+## Phase 12: The Witching Hour demo venue — **IN PROGRESS** (branch `witching-hour-demo`)
+
+A sales-demo mock venue for owner Clay: campy glow-in-the-dark haunted mini
+golf, two locations (Brewtown Upper Hutt + Wellington City Te Aro). Built like
+`wellyputt` on the headless engine. `venues/witching-hour/BRIEF.md` is the
+source of truth; everything unconfirmed is a `TODO(verify)` in it and in
+`venue.json`. Branch is not pushed (no remote). Stopping for review at each
+scope area, per Kenan's phase-gate workflow.
+
+### Gate 1 (DONE): two additive core fields + the venue config
+
+- **Core, additive and default-safe** (every existing venue byte-identical):
+  - `packages[].available` (default `true`). When `false` the engine refuses to
+    offer or book the package — enforced in one place, `isSlotOfferable`, so the
+    slot picker and `createBooking`'s offer check both honour it; import still
+    bypasses the offer check, so historical rows for a switched-off package load.
+    Public config serves it flagged, so a site greys the package out.
+  - `packages[].min_age` (optional). Carried to public config for the venue app
+    to warn on; **not** engine-enforced (a guest's age isn't part of a booking),
+    so enforcement is the UI's job — a hard block would need age captured per
+    booking, out of scope until a venue needs it.
+- Tests added: schema default/accept/reject for both fields and a config-hash
+  test (`config.test.js`), the offerability guard + "defaults to offerable" +
+  "min_age doesn't gate" (`catalogue-availability.test.js`), public-config
+  exposure (`catalogue-public-config.test.js`), and `wellyputt` re-validated to
+  prove the default is backward compatible.
+- `venues/witching-hour/venue.json`: 2 resources (one per location; the
+  Classic/XXX/Combo course split is a package concept, not separate capacity),
+  17 packages (4 rounds incl. the 15+ XXX course; Haunting Hutt + Scary City
+  deals; Love at First Bite and Hungry Gilmore as `available: false`), 2 optional
+  checkout add-ons. Prices from the public site, capacities/cadence placeholders
+  — all flagged `TODO(verify)`.
+- Gate: `npm run check` green at **421 tests** (was 405; +16 new).
+
+### Still to build (next gates)
+
+Theme (self-hosted Creepster + a sans, neon-green-on-near-black tokens, sharp
+corners); the branded marketing site; the location-first booking flow app;
+the **faked-but-persistent** corporate enquiry inbox and voucher shop (enquiry
+lands in an inbox, voucher purchase returns a code — venue layer, no core
+change); a cheap location label on admin bookings; seeded fake bookings; then a
+full `npm run check` + demo walkthrough.
+
+---
+
 ## Open items / blockers
 
 **Not verified against any real service (fakes only):** Stripe (PaymentIntents, Payment Element, Afterpay, webhooks beyond signature-rejection with a dummy key), Twilio (SMS and status callbacks), SMTP email, Firebase (sign-in popup, token verification and revocation), Cloudflare Turnstile. API shapes were checked against current vendor docs where noted in DECISIONS (D4.3, D5.x), but no real test-mode call was made.

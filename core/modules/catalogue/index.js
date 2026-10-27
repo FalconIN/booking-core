@@ -20,7 +20,7 @@ export function getPublicConfig(config) {
   return {
     venue: config.venue,
     tax: config.tax,
-    packages: config.packages.map(({ key, name, pricing, guests, duration_min, buffer_before_min, buffer_after_min, availability, requires_food_choice, addons }) => ({
+    packages: config.packages.map(({ key, name, pricing, guests, duration_min, buffer_before_min, buffer_after_min, availability, requires_food_choice, addons, available, min_age }) => ({
       key,
       name,
       pricing,
@@ -31,6 +31,11 @@ export function getPublicConfig(config) {
       availability,
       requires_food_choice,
       addons,
+      // Let a customer site render a switched-off package greyed-out and warn on
+      // an age limit. Default-safe: existing venues get available:true (so it is
+      // always present) and no min_age (omitted from the JSON).
+      available,
+      min_age,
     })),
     addons: config.addons,
     payments: config.payments,
