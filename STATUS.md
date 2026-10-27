@@ -554,7 +554,7 @@ so live exposure is nil. **Revisit before the first deployment** — DECISIONS
 
 ---
 
-## Phase 12: The Witching Hour demo venue — **IN PROGRESS** (branch `witching-hour-demo`)
+## Phase 12: The Witching Hour demo venue — **DEMO READY** (branch `witching-hour-demo`)
 
 A sales-demo mock venue for owner Clay: campy glow-in-the-dark haunted mini
 golf, two locations (Brewtown Upper Hutt + Wellington City Te Aro). Built like
@@ -681,10 +681,28 @@ scope area, per Kenan's phase-gate workflow.
   Upper Hutt"; packages not in this venue's config fall back to "—". `npm run
   check` green at **421 tests**.
 
-### Still to build (next gates)
+### Gate 6 (DONE): seeded demo bookings across both locations
 
-Seeded fake bookings for both locations so admin isn't empty on the call; then a
-final full `npm run check` + end-to-end demo walkthrough.
+- Ran the venue-agnostic `scripts/seed.mjs` (goes through `createBooking`, hard
+  rule 2) for `VENUE_SLUG=witching-hour`: **527 bookings over 14 days** across
+  both sites (493 paid, 34 unpaid holds, 2 cancelled, 2 no-shows, a maintenance
+  block; 13 refused on real capacity). Verified in admin: the bookings list is
+  busy across **Brewtown, Upper Hutt** and **Wellington City, Te Aro**, the
+  Resource column populated throughout.
+- NOTE: the shared dev DB still holds leftover bookings from earlier venue runs
+  (they show the package key + "—" in the resource column on deeper pages). A
+  `node scripts/seed.mjs --clean --days=14` wipes those and reseeds a pristine
+  fortnight — not run here because `--clean` is a destructive local DB wipe that
+  needs explicit sign-off.
+
+### Demo run sheet
+
+Start the engine: `VENUE_SLUG=witching-hour node core/server.js`. Site at `/`,
+booking flow at `/app/`, faked Back Office (enquiries + vouchers) at
+`/office.html`, real admin (bookings + one calendar, Resource = location) at
+`/admin` (dev staff token). Everything is fake data / fake payments; footer
+credit "Demo built by VenueSetup" on every page. All `TODO(verify)` items for
+turning the mock into the real thing are in `venues/witching-hour/BRIEF.md`.
 
 ---
 
