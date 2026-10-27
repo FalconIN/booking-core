@@ -492,6 +492,7 @@ function bookingDetail(d, { compact = false } = {}) {
 
   const rows = [
     ['Ref', b.ref], ['Package', packageName(b.package_key)],
+    isMultiResource() ? ['Resource', packageResources(b.package_key)] : null,
     ['When', `${whenLabel(b.local_date, b.local_start)} · ${b.duration_min} minutes`],
     ['Guests', `${b.guests_total} (${b.guests_children} children)`],
     ['Total', money(b.total_cents), placeholderTag(b.package_key)],
@@ -688,6 +689,15 @@ function venueLocalToUTC(localDateTime) {
    config that has moved on still renders something truthful. */
 const findPackage = (key) => CONFIG?.packages?.find((p) => p.key === key) ?? null;
 const packageName = (key) => findPackage(key)?.name ?? key;
+
+// A booking occupies the resource(s) its package consumes. A venue with more
+// than one bookable resource is effectively multi-location, so the bookings
+// list and detail show which one; a single-resource venue never does, and its
+// admin is unchanged. Generic — the label is whatever the venue named the
+// resource (core holds no venue specifics).
+const isMultiResource = () => (CONFIG?.resources?.length ?? 0) > 1;
+const resourceName = (key) => CONFIG?.resources?.find((r) => r.key === key)?.name ?? key;
+const packageResources = (key) => (findPackage(key)?.resource_keys ?? []).map(resourceName).join(', ') || '—';
 
 const addonName = (key) => CONFIG?.addons?.find((a) => a.key === key)?.name ?? key;
 const variantName = (addonKey, variantKey) =>
@@ -1027,6 +1037,7 @@ const views = {
       { label: 'Ref', sort: 'ref', render: (r) => el('a', { href: '#', text: r.ref, onclick: (e) => { e.preventDefault(); openBookingPanel(r.id); } }) },
       { label: 'When', sort: 'local_date', render: (r) => whenLabel(r.local_date, r.local_start) },
       { label: 'Package', render: (r) => packageName(r.package_key) },
+      ...(isMultiResource() ? [{ label: 'Resource', render: (r) => packageResources(r.package_key) }] : []),
       // The tag rides with the money, so an unconfirmed figure is never read
       // as a real one — in a list, a panel or a report.
       { label: 'State', sort: 'state', render: (r) => pill(bookingTone({ ...r, balance_owing_cents: Math.max(0, r.total_cents - r.paid_cents) })) },

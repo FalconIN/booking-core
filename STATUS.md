@@ -665,10 +665,26 @@ scope area, per Kenan's phase-gate workflow.
   voucher (code `WH-…` issued, stored, and shown identically). `npm run check`
   green at **421 tests**.
 
+### Gate 5 (DONE): location label on admin bookings (generic core change)
+
+- **Core, additive and generic** (no venue names — hard rule 1): `/admin/config`
+  now exposes the venue's `resources` (key → name) and each package's
+  `resource_keys` (the resource[s] its `consumes` occupies, deduped). A test in
+  `admin-dashboard-http.test.js` asserts both.
+- **Shared admin** (`core/web/admin/admin.js`): a **Resource** column in the
+  bookings list and a Resource row in the booking detail, shown **only when the
+  venue has more than one resource**. Single-resource venues (wellyputt, rebound,
+  wonderworld) have exactly one, so their admin is unchanged. The label is
+  whatever the venue named the resource — for witching-hour that reads as the
+  location ("Brewtown, Upper Hutt" / "Wellington City, Te Aro").
+- Verified in the running admin: bt_classic / bt_combo bookings show "Brewtown,
+  Upper Hutt"; packages not in this venue's config fall back to "—". `npm run
+  check` green at **421 tests**.
+
 ### Still to build (next gates)
 
-A cheap location label on admin bookings; seeded fake bookings; then a full
-`npm run check` + demo walkthrough.
+Seeded fake bookings for both locations so admin isn't empty on the call; then a
+final full `npm run check` + end-to-end demo walkthrough.
 
 ---
 

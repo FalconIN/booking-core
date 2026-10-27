@@ -144,6 +144,10 @@ describe('GET /admin/config describes the venue to its own dashboard', () => {
       assert.equal(d.branding.accent_color, '#8dc63f');
       assert.equal(d.packages[0].pricing_model, 'ticket_tiers');
       assert.equal(d.packages[0].takes_deposit, false);
+      // The resource(s) each package occupies, and the venue's resource list,
+      // so a multi-resource venue's dashboard can label a booking by location.
+      assert.deepEqual(d.resources, [{ key: course, name: 'Course' }]);
+      assert.deepEqual(d.packages[0].resource_keys, [course]);
       assert.equal(d.day_window.from_min, 10 * 60);
       assert.equal(d.day_window.to_min, 18 * 60);
       // The filter lists must match the bookings table's own CHECK constraints,

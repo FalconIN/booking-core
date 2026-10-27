@@ -228,6 +228,9 @@ export function registerAdminRoutes(router, { pool, ctx, adapter }) {
         price_placeholder: p.price_placeholder === true,
         guests: { min: p.guests.min, max: p.guests.max },
         exclusive: (p.consumes ?? []).some((c) => c.units === 'all'),
+        // The resource(s) this package occupies, so a multi-resource venue's
+        // dashboard can label a booking by where it is. Deduped, order-preserved.
+        resource_keys: [...new Set((p.consumes ?? []).map((c) => c.resource))],
         flat_cents: p.pricing.model === 'flat' ? p.pricing.flat_cents : null,
         tiers: p.pricing.model === 'ticket_tiers'
           ? p.pricing.tiers.map((t) => ({ key: t.key, name: t.name, price_cents: t.price_cents, counts_as: t.counts_as }))
@@ -236,6 +239,10 @@ export function registerAdminRoutes(router, { pool, ctx, adapter }) {
           ? (p.pricing.bundles ?? []).map((b) => ({ key: b.key, name: b.name, price_cents: b.price_cents, compositions: b.compositions }))
           : null,
       })),
+      // The venue's bookable resources (key → name). A venue with more than one
+      // is effectively multi-location; the dashboard shows a resource column
+      // only then, so single-resource venues are unchanged.
+      resources: config.resources.map((r) => ({ key: r.key, name: r.name })),
       addons: (config.addons ?? []).map((a) => ({
         key: a.key,
         name: a.name,
