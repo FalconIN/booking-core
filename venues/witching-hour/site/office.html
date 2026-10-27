@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#07070c" />
-    <title>Back Office (demo) | The Witching Hour</title>
-    <meta name="description" content="Demo back office: corporate enquiry inbox and issued vouchers." />
+    <title>Back Office | The Witching Hour</title>
+    <meta name="description" content="The Witching Hour back office: bookings, passes and corporate enquiries." />
     <link rel="stylesheet" href="/theme/tokens.css" />
     <link rel="stylesheet" href="/css/main.css" />
     <link rel="stylesheet" href="/css/office.css" />
@@ -17,27 +17,30 @@
     <main id="main">
       <section class="section">
         <div class="wrap">
-          <div class="office-head">
-            <div>
-              <p class="eyebrow">Back Office · demo</p>
-              <h1 class="h-lg">Enquiries &amp; vouchers</h1>
-              <p class="lead">The faked side of the system: corporate enquiries and gift vouchers, stored in this browser. Real bookings &amp; the calendar live in the admin.</p>
+          <!-- Sign in (shown until a valid staff key is entered) -->
+          <div id="signin" class="signin hidden">
+            <h1>Back Office</h1>
+            <p>Staff only. Enter your access key to see bookings, passes and corporate enquiries.</p>
+            <div class="field">
+              <label for="key">Staff access key</label>
+              <input id="key" type="password" autocomplete="off" placeholder="Paste your key" />
             </div>
-            <button class="btn btn--ghost btn--sm" type="button" id="clearBtn">Clear demo data</button>
+            <button class="btn btn--primary btn--block" type="button" id="signinBtn" style="margin-top:14px">Enter</button>
+            <p class="err hidden" id="signinErr"></p>
+            <p class="form__note" style="margin-top:14px">Demo: any dev staff token works. Corporate enquiries &amp; vouchers are stored in this browser; bookings come from the live engine.</p>
           </div>
 
-          <div class="cards" id="officeStats" style="margin-bottom:clamp(32px,5vw,56px)"></div>
-
-          <div style="margin-bottom:clamp(32px,5vw,56px)">
-            <p class="eyebrow">Corporate Ghouls</p>
-            <h2 class="h-lg" style="margin-bottom:18px">Enquiry inbox</h2>
-            <div class="inbox" id="enquiryList"></div>
-          </div>
-
-          <div>
-            <p class="eyebrow">Gift vouchers</p>
-            <h2 class="h-lg" style="margin-bottom:18px">Issued vouchers</h2>
-            <div class="inbox" id="voucherList"></div>
+          <!-- Dashboard -->
+          <div id="dash" class="hidden">
+            <div class="office-top">
+              <div>
+                <p class="eyebrow">Back Office · demo</p>
+                <h1 class="greet" id="greet">Good evening</h1>
+                <p class="sub" id="greetSub"></p>
+              </div>
+              <button class="btn btn--ghost btn--sm" type="button" id="signout">Sign out</button>
+            </div>
+            <div class="bento" id="bento"></div>
           </div>
         </div>
       </section>
