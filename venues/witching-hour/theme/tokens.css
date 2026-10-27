@@ -114,6 +114,7 @@ a {
 
 button {
   font-family: inherit;
+  color: inherit; /* buttons otherwise default to near-black UA text — black-on-black on our dark cards */
   cursor: pointer;
 }
 
