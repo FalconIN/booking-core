@@ -732,6 +732,17 @@ main {
   color: var(--muted);
   margin: 6px 0 16px;
   font-size: 0.95rem;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+.loc__addr svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  color: var(--neon);
+  align-self: flex-start;
+  margin-top: 3px;
 }
 .loc__hours {
   list-style: none;
@@ -1103,6 +1114,111 @@ main {
 .reveal.in {
   opacity: 1;
   transform: none;
+}
+
+/* ---- Photography ---------------------------------------------------- */
+/* Real venue photos, always behind a dark/neon wash so Creepster text and
+   neon stay readable (the glow-in-the-dark shots are already dark + green). */
+.hero__media {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+.hero__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.4;
+}
+.hero__media::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 95% at 50% 25%, transparent, rgba(7, 7, 12, 0.5) 72%),
+    linear-gradient(180deg, rgba(7, 7, 12, 0.45), rgba(7, 7, 12, 0.88));
+}
+
+/* Audience cards with a photo header */
+.card--photo { padding-top: 0; }
+.card__photo {
+  display: block;
+  margin: 0 -28px 18px;
+  height: 162px;
+  overflow: hidden;
+  position: relative;
+}
+.card__photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.card__photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 45%, var(--bg-2));
+}
+
+/* Full-width atmosphere band */
+.photo-band {
+  position: relative;
+  min-height: clamp(280px, 40vw, 420px);
+  display: grid;
+  place-items: center;
+  text-align: center;
+  overflow: hidden;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.photo-band img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.photo-band::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(95% 95% at 50% 50%, rgba(7, 7, 12, 0.42), rgba(7, 7, 12, 0.84));
+}
+.photo-band__inner {
+  position: relative;
+  z-index: 2;
+  padding: 44px var(--gutter);
+}
+
+/* Split feature media */
+.split__media { position: relative; }
+.split__media img {
+  width: 100%;
+  display: block;
+  object-fit: cover;
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow);
+}
+
+/* Location card photo scene */
+.loc__scene img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.loc__scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(7, 7, 12, 0.1), rgba(13, 13, 21, 0.72));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card--photo img,
+  .photo-band img,
+  .loc__scene img {
+    transition: transform 0.5s var(--ease);
+  }
+  .card--photo:hover img,
+  .loc:hover .loc__scene img { transform: scale(1.05); }
 }
 
 /* ---- Responsive ----------------------------------------------------- */

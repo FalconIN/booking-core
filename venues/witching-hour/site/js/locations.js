@@ -10,7 +10,8 @@
   WH.locations.forEach((loc) => {
     grid.append(
       h('div', { class: 'loc reveal' },
-        h('div', { class: 'loc__scene' + (loc.scene === 'ghost' ? ' loc__scene--purple' : '') }, icon(loc.scene)),
+        h('div', { class: 'loc__scene' + (loc.scene === 'ghost' ? ' loc__scene--purple' : '') },
+          loc.photo ? h('img', { src: loc.photo, alt: loc.photoAlt || '', loading: 'lazy', width: 609, height: 400 }) : icon(loc.scene)),
         h('span', { class: 'tag' + (loc.scene === 'ghost' ? ' tag--purple' : ''), text: loc.place }),
         h('h3', { style: 'margin:10px 0 2px', text: loc.name }),
         h('p', { class: 'loc__addr' }, icon('pin'), document.createTextNode(' ' + loc.addr)),

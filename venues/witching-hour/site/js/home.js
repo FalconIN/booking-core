@@ -7,12 +7,15 @@
   /* ---- Three audience cards ------------------------------------------ */
   const CARDS = [
     { icon: 'pumpkin', line: 'var(--neon)', tag: 'Families', title: 'Bring the little monsters',
+      img: '/assets/img/family.webp', alt: 'A family posing at The Witching Hour',
       text: 'Classic & City courses are family friendly. Little Critters at 3pm, a Family Pass for four, lollies for the brave.',
       cta: { label: 'See family deals', href: '/pricing.html' } },
     { icon: 'cocktail', line: 'var(--pink)', tag: 'Mates & Dates', title: 'Date night, but cursed',
+      img: '/assets/img/play-couple.webp', alt: 'A couple playing in the blacklight',
       text: 'Fully licensed bars, the 15+ XXX course, and deals built for couples and crews. Cocktails included.',
       cta: { label: 'Mates & Dates', href: '/pricing.html' } },
     { icon: 'trophy', line: 'var(--purple)', tag: 'Corporate Ghouls', title: 'Team-build in the dark',
+      img: '/assets/img/play-group.webp', alt: 'A group laughing on the course',
       text: 'Course + drink per head, or hire a whole site after close. We quote every enquiry — tell us how brave your team is.',
       cta: { label: 'Enquire now', href: '/contact.html' } },
   ];
@@ -20,7 +23,8 @@
   if (cards) {
     CARDS.forEach((c) => {
       cards.append(
-        h('div', { class: 'card reveal', style: { '--accent-line': c.line } },
+        h('div', { class: 'card card--photo reveal', style: { '--accent-line': c.line } },
+          h('span', { class: 'card__photo' }, h('img', { src: c.img, alt: c.alt, loading: 'lazy', width: 459, height: 306 })),
           h('span', { class: 'card__icon' }, icon(c.icon)),
           h('span', { class: 'tag' + (c.tag === 'Mates & Dates' ? ' tag--pink' : c.tag === 'Corporate Ghouls' ? ' tag--purple' : ''), text: c.tag }),
           h('h3', { text: c.title, style: 'margin-top:10px' }),
