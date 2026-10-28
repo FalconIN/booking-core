@@ -78,7 +78,7 @@ const STEP_DEFS = [
   { id: 'details', title: 'Your details', short: 'Details' },
 ];
 
-const ui = { open: 'location', done: new Set(), agreed: false, ageConfirmed: false, freeText: '', paying: false };
+const ui = { open: 'location', done: new Set(), agreed: false, ageConfirmed: false, freeText: '', paying: false, calMonth: null };
 
 let flow;
 let client;
@@ -224,10 +224,8 @@ async function chooseExperience(s, pkg) {
 function stepWhen(s, def, n) {
   const body = [];
   if (!pkgOf(s)) return stepShell(s, def, n, [el('p', { class: 'muted', text: 'Pick a course or deal first.' })], '');
-  const today = new Date().toISOString().slice(0, 10);
-  body.push(el('div', { class: 'field' },
-    el('label', { for: 'bDate', text: 'Date' }),
-    el('input', { id: 'bDate', type: 'date', min: today, value: s.selection.local_date ?? '', onchange: (e) => flow.selectDate(e.target.value) })));
+  body.push(el('p', { class: 'cal__label', text: s.selection.local_date ? whenLabel(s.selection.local_date) : 'Choose a date' }));
+  body.push(calendarView(s));
 
   if (s.availability.loading) body.push(rollingLine('Checking the crypt for free times…'));
   else if (s.selection.local_date && s.availability.slots.length === 0) {
@@ -250,6 +248,63 @@ function stepWhen(s, def, n) {
   body.push(continueBtn('Continue', Boolean(s.selection.local_start), () => advance(s, 'when')));
   return stepShell(s, def, n, body, whenLabel(s.selection.local_date, s.selection.local_start));
 }
+// A themed month calendar, in place of the native date input (which renders in
+// the OS style and breaks the mood). Past dates and the venue's closed days
+// (weekdays not in the package's availability, e.g. Mondays) are greyed out, so
+// only bookable days are clickable. Dates are plain YYYY-MM-DD venue-local.
+const CAL_WK = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const CAL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const pad2 = (n) => String(n).padStart(2, '0');
+const ymd = (y, m, d) => `${y}-${pad2(m + 1)}-${pad2(d)}`;
+
+function calendarView(s) {
+  const pkg = pkgOf(s);
+  const openDays = new Set(pkg?.availability?.days ?? ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
+  const maxAdvance = pkg?.availability?.max_advance_days ?? 180;
+  const now = new Date();
+  const todayStr = ymd(now.getFullYear(), now.getMonth(), now.getDate());
+  const maxD = new Date(now.getFullYear(), now.getMonth(), now.getDate() + maxAdvance);
+  const maxStr = ymd(maxD.getFullYear(), maxD.getMonth(), maxD.getDate());
+
+  if (!ui.calMonth) {
+    const base = s.selection.local_date ? s.selection.local_date.split('-').map(Number) : [now.getFullYear(), now.getMonth() + 1];
+    ui.calMonth = { y: base[0], m: base[1] - 1 };
+  }
+  const { y, m } = ui.calMonth;
+  const startOffset = (new Date(y, m, 1).getDay() + 6) % 7; // Monday-first
+  const daysInMonth = new Date(y, m + 1, 0).getDate();
+
+  const prevDisabled = y < now.getFullYear() || (y === now.getFullYear() && m <= now.getMonth());
+  const nextFirst = m === 11 ? ymd(y + 1, 0, 1) : ymd(y, m + 1, 1);
+  const nextDisabled = nextFirst > maxStr;
+  const goPrev = () => { ui.calMonth = m === 0 ? { y: y - 1, m: 11 } : { y, m: m - 1 }; render(); };
+  const goNext = () => { ui.calMonth = m === 11 ? { y: y + 1, m: 0 } : { y, m: m + 1 }; render(); };
+
+  const cells = [];
+  for (let i = 0; i < startOffset; i++) cells.push(el('span', { class: 'cal__cell cal__cell--empty' }));
+  for (let d = 1; d <= daysInMonth; d++) {
+    const ds = ymd(y, m, d);
+    const open = openDays.has(CAL_WK[new Date(y, m, d).getDay()]);
+    const selectable = ds >= todayStr && ds <= maxStr && open;
+    const isSel = s.selection.local_date === ds;
+    const isToday = ds === todayStr;
+    const base = `cal__cell cal__day${isToday ? ' is-today' : ''}`;
+    if (selectable) {
+      cells.push(el('button', { type: 'button', class: `${base}${isSel ? ' is-sel' : ''}`, 'aria-label': ds, 'aria-pressed': isSel ? 'true' : 'false', onclick: () => { flow.selectDate(ds); render(); } }, String(d)));
+    } else {
+      cells.push(el('span', { class: `${base} is-off`, 'aria-disabled': 'true' }, String(d)));
+    }
+  }
+
+  return el('div', { class: 'cal' },
+    el('div', { class: 'cal__head' },
+      el('button', { type: 'button', class: 'cal__nav', 'aria-label': 'Previous month', disabled: prevDisabled, onclick: goPrev }, '‹'),
+      el('span', { class: 'cal__month', text: `${CAL_MONTHS[m]} ${y}` }),
+      el('button', { type: 'button', class: 'cal__nav', 'aria-label': 'Next month', disabled: nextDisabled, onclick: goNext }, '›')),
+    el('div', { class: 'cal__week' }, ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((w) => el('span', { class: 'cal__wd', text: w }))),
+    el('div', { class: 'cal__grid' }, cells));
+}
+
 function rollingLine(label) {
   return el('p', { class: 'rolling' }, el('span', { class: 'mote-dot' }), el('span', { text: label }));
 }

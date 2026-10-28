@@ -236,6 +236,74 @@
 }
 .slot--tight { border-color: var(--orange); }
 
+/* ---- Custom calendar ------------------------------------------------ */
+.cal__label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--neon);
+  margin-bottom: 12px;
+}
+.cal { max-width: 380px; }
+.cal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.cal__month { font-family: var(--font-body); font-weight: 800; font-size: 1.05rem; }
+.cal__nav {
+  width: 38px;
+  height: 38px;
+  background: var(--bg-3);
+  border: 1px solid var(--line-strong);
+  color: var(--neon);
+  font-size: 1.3rem;
+  line-height: 1;
+}
+.cal__nav:hover:not(:disabled) { border-color: var(--neon); box-shadow: var(--glow-neon); }
+.cal__nav:disabled { color: var(--muted-dim); opacity: 0.45; cursor: not-allowed; }
+.cal__week,
+.cal__grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.cal__wd {
+  text-align: center;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-dim);
+  padding-bottom: 8px;
+}
+.cal__cell { aspect-ratio: 1; }
+.cal__cell--empty { visibility: hidden; }
+.cal__day {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-3);
+  border: 1px solid var(--line);
+  color: var(--white);
+  font-size: 0.92rem;
+  font-weight: 600;
+  transition: border-color 0.15s var(--ease), color 0.15s var(--ease);
+}
+button.cal__day:hover { border-color: var(--neon); color: var(--neon); }
+.cal__day.is-off {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted-dim);
+  cursor: not-allowed;
+}
+.cal__day.is-today { border-color: var(--line-strong); }
+.cal__day.is-sel {
+  background: var(--neon);
+  color: var(--on-neon);
+  border-color: var(--neon);
+  box-shadow: var(--glow-neon);
+}
+
 /* ---- Notices / warnings -------------------------------------------- */
 .notice {
   border: 1px solid var(--line-strong);
