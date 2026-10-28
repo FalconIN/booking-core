@@ -526,6 +526,7 @@ main {
   box-shadow: var(--shadow);
 }
 .card__icon {
+  display: block;
   width: 46px;
   height: 46px;
   color: var(--accent-line, var(--neon));
