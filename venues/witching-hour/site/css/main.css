@@ -1211,6 +1211,26 @@ main {
   background: linear-gradient(180deg, rgba(7, 7, 12, 0.1), rgba(13, 13, 21, 0.72));
 }
 
+/* Interior-page section with a dimmed photo backdrop behind its heading */
+.section--media { position: relative; overflow: hidden; }
+.section--media > .section__bg { position: absolute; inset: 0; z-index: 0; }
+.section--media > .section__bg img { width: 100%; height: 100%; object-fit: cover; opacity: 0.26; }
+.section--media > .section__bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(7, 7, 12, 0.5), rgba(7, 7, 12, 0.9));
+}
+.section--media > .wrap { position: relative; z-index: 1; }
+
+/* Corporate CTA with a group photo behind it */
+.cta-banner--corp {
+  background:
+    linear-gradient(rgba(7, 7, 12, 0.78), rgba(7, 7, 12, 0.9)),
+    url('/assets/img/play-group.webp') center / cover;
+  border-color: var(--line-strong);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .card--photo img,
   .photo-band img,

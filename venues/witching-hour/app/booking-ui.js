@@ -473,6 +473,16 @@ function confirmedView(s) {
   row('When', whenLabel(b.local_date, b.local_start));
   row('Players', String(b.guests.total));
   row('Paid', money(b.paid_cents));
+  // A look at what they just booked — three real holes.
+  const PEEK = [
+    { src: '/assets/img/hole-cave.webp', cap: 'The cave hole' },
+    { src: '/assets/img/ghoul-clown.webp', cap: 'The XXX course' },
+    { src: '/assets/img/skulls-green.webp', cap: 'The catacombs' },
+  ];
+  const peek = el('div', { class: 'app-peek' },
+    el('p', { class: 'app-peek__head', text: 'A look at what you’re in for' }),
+    el('div', { class: 'app-peek__strip' }, PEEK.map((p) =>
+      el('figure', {}, el('img', { src: p.src, alt: p.cap, loading: 'lazy' }), el('figcaption', { text: p.cap })))));
   return [el('div', { class: 'conf' },
     el('div', { class: 'conf__mark' }, tick),
     el('h2', { class: 'h-lg glow-green', text: "You're booked. Mwahaha." }),
@@ -480,7 +490,8 @@ function confirmedView(s) {
     dl,
     el('div', { style: 'display:flex;gap:12px;justify-content:center;flex-wrap:wrap' },
       el('a', { class: 'btn btn--primary', href: '/' }, 'Back to the site'),
-      el('a', { class: 'btn btn--ghost', href: '/leaderboards.html' }, 'See the leaderboards')))];
+      el('a', { class: 'btn btn--ghost', href: '/leaderboards.html' }, 'See the leaderboards')),
+    peek)];
 }
 
 // ---- render --------------------------------------------------------------
