@@ -11,14 +11,13 @@
   WH.brand = {
     name: 'The Witching Hour',
     tagline: 'Glow-in-the-dark haunted mini golf',
-    email: 'boo@thewitchinghour.co.nz', // TODO(verify) — not in brief
-    phone: '04 666 0000', // TODO(verify) — placeholder
-    phoneHref: 'tel:+6446660000',
-    socials: {
-      instagram: 'https://instagram.com/thewitchinghour',
-      facebook: 'https://facebook.com/thewitchinghour',
-      tiktok: 'https://tiktok.com/@thewitchinghour',
-    },
+    // Real public address (from thewitchinghour.co.nz, 2026-11-29). No public
+    // phone or verified social handles, so those are left empty and the
+    // footer/contact page simply don't render them. TODO(verify) with Clay.
+    email: 'clay@thewitchinghour.co.nz',
+    phone: '',
+    phoneHref: '',
+    socials: {},
     handle: '@thewitchinghour',
     rating: '4.9',
     reviews: '140',
@@ -157,12 +156,12 @@
   /* ---- FAQ ------------------------------------------------------------ */
   WH.faq = [
     { q: 'Is it actually scary?', a: 'It is campy, glow-in-the-dark horror — jump-scares and atmosphere, not a haunted house. The Classic course at Haunting Hutt and the whole Scary City course are family friendly. The XXX course is the dark one (zombies, clowns, catacombs) and is 15+ only.' },
-    { q: 'What is the age limit on the XXX course?', a: 'XXX is 15 and over. If anyone in your group is under 15, book the Classic or City course instead, or play the Combo with the grown-ups only.\nTODO(verify): the exact age rule for XXX and Combo with Clay.' },
+    { q: 'What is the age limit on the XXX course?', a: 'XXX is 15 and over. If anyone in your group is under 15, book the Classic or City course instead, or play the Combo with the grown-ups only.' }, // TODO(verify): exact XXX/Combo age rule with Clay
     { q: 'Do I need to book?', a: 'Walk-ins are welcome, but booking guarantees your slot — especially for deals with set times (Creaky Bones, Little Critters, Wicked Wednesdays) and for groups.' },
     { q: 'How long is a round?', a: 'Allow 45–60 minutes for a single course, longer for the 26-hole Combo. Last game starts about 30 minutes before close.' },
     { q: 'Can we have a drink?', a: 'Yes — both sites have a fully licensed, themed bar. Several deals include drinks (see Pricing & Deals).' },
     { q: 'Do you do corporate and private hire?', a: 'We do. Corporate Ghouls can be a course + drink per head or a whole-site takeover. Send an enquiry from the Contact page and we will quote you.' },
-    { q: 'What is the cancellation policy?', a: 'Placeholder for the demo: full refund 48+ hours before your slot, none after.\nTODO(verify): the real refund and cancellation policy with Clay.' },
+    { q: 'What is the cancellation policy?', a: 'Example policy for this demo: full refund 48+ hours before your slot, none after.' }, // TODO(verify): real refund/cancellation policy with Clay
   ];
 
   window.WH = WH;

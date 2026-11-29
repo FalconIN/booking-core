@@ -5,5 +5,6 @@
   const email = document.getElementById('emailLink');
   const phone = document.getElementById('phoneLink');
   if (email) { email.href = 'mailto:' + WH.brand.email; email.textContent = WH.brand.email; }
-  if (phone) { phone.href = WH.brand.phoneHref; phone.textContent = WH.brand.phone; }
+  if (phone && WH.brand.phone) { phone.href = WH.brand.phoneHref; phone.textContent = WH.brand.phone; }
+  else if (phone && phone.parentElement) phone.parentElement.remove(); // no public phone: drop the line
 })();

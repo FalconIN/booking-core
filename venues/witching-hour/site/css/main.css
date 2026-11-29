@@ -31,6 +31,9 @@
 .hidden {
   display: none !important;
 }
+.mt-s {
+  margin-top: 12px;
+}
 .mt-m {
   margin-top: 24px;
 }

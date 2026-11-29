@@ -162,10 +162,10 @@
           h('div', { class: 'footer__col footer__brand' },
             brandmark('brandmark'),
             h('p', { class: 'muted', style: 'max-width:34ch', text: 'Campy glow-in-the-dark haunted mini golf. Two sites in the Wellington region. Walk-ins welcome, scares guaranteed.' }),
-            h('div', { class: 'footer__socials' },
-              social(s.instagram, 'Instagram', 'instagram'),
-              social(s.facebook, 'Facebook', 'facebook'),
-              social(s.tiktok, 'TikTok', 'tiktok'))
+            ...(s.instagram || s.facebook || s.tiktok ? [h('div', { class: 'footer__socials' },
+              ...[s.instagram && social(s.instagram, 'Instagram', 'instagram'),
+                s.facebook && social(s.facebook, 'Facebook', 'facebook'),
+                s.tiktok && social(s.tiktok, 'TikTok', 'tiktok')].filter(Boolean))] : [])
           ),
           col('Play', [
             h('a', { href: '/pricing.html', text: 'Pricing & Deals' }),
@@ -183,7 +183,7 @@
             document.createTextNode('Haunting Hutt — Brewtown, Upper Hutt'),
             document.createTextNode('Scary City — Te Aro, Wellington'),
             h('a', { href: 'mailto:' + WH.brand.email, text: WH.brand.email }),
-            h('a', { href: WH.brand.phoneHref, text: WH.brand.phone }),
+            ...(WH.brand.phone ? [h('a', { href: WH.brand.phoneHref, text: WH.brand.phone })] : []),
           ])
         ),
         h('div', { class: 'footer__bottom' },
