@@ -201,7 +201,7 @@ function stepExperience(s, def, n) {
   const body = [];
   if (rounds.length) {
     body.push(el('p', { class: 'group-label', text: 'Courses' }));
-    const g = el('div', { class: 'opt-grid' });
+    const g = el('div', { class: 'opt-grid opt-grid--courses' });
     rounds.forEach((p) => g.append(experienceOpt(s, p)));
     body.push(g);
   }
