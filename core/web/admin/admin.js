@@ -1024,6 +1024,7 @@ const views = {
 
     const filters = el('form', { class: 'filters', onsubmit: (e) => e.preventDefault() },
       input('search', 'Search ref, name, email, phone'),
+      isMultiResource() ? select('resource_key', 'Location', CONFIG.resources.map((r) => ({ value: r.key, label: r.name }))) : null,
       select('package_key', 'Package', CONFIG.packages.map((p) => ({ value: p.key, label: p.name }))),
       select('state', 'State', CONFIG.states.map((s) => ({ value: s, label: s }))),
       select('payment_status', 'Payment', CONFIG.payment_statuses.map((s) => ({

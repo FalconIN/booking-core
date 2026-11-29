@@ -308,6 +308,7 @@ export function registerAdminRoutes(router, { pool, ctx, adapter }) {
             state: z.string().max(32).optional(),
             payment_status: z.string().max(32).optional(),
             package_key: z.string().max(64).optional(),
+            resource_key: z.string().max(64).optional(),
             source: z.string().max(32).optional(),
             from_date: DateOnly.optional(),
             to_date: DateOnly.optional(),
@@ -321,7 +322,8 @@ export function registerAdminRoutes(router, { pool, ctx, adapter }) {
       },
     },
     async (req, res) => {
-      const { state, paymentStatus, packageKey, source, fromDate, toDate, search, limit, offset, sort, dir, format } = req.query;
+      const { state, paymentStatus, packageKey, resourceKey, source, fromDate, toDate, search, limit, offset, sort, dir, format } = req.query;
+      const { config } = ctx;
       const conditions = [];
       const params = [];
       const add = (sql, value) => {
@@ -331,6 +333,13 @@ export function registerAdminRoutes(router, { pool, ctx, adapter }) {
       if (state) add('state = ?', state);
       if (paymentStatus) add('payment_status = ?', paymentStatus);
       if (packageKey) add('package_key = ?', packageKey);
+      if (resourceKey) {
+        // A venue concept, not a column: match every package whose consumes
+        // touches this resource (same derivation as the Resource column in
+        // /admin/config), then filter bookings by that package set.
+        const matching = config.packages.filter((p) => (p.consumes ?? []).some((c) => c.resource === resourceKey)).map((p) => p.key);
+        add('package_key = ANY(?)', matching);
+      }
       if (source) add('source = ?', source);
       if (fromDate) add('local_date >= ?', fromDate);
       if (toDate) add('local_date <= ?', toDate);
