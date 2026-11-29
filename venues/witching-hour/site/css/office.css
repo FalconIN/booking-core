@@ -78,7 +78,7 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
-  font-size: clamp(2.2rem, 4.6vw, 3rem);
+  font-size: clamp(1.6rem, 3.2vw, 2.1rem);
   line-height: 1;
   color: var(--neon);
   text-shadow: var(--glow-neon);
@@ -193,7 +193,7 @@
 /* Revenue trend sparkline */
 .trendhead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
 .trendhead__wk { font-size: 0.82rem; color: var(--muted); }
-.trendhead__wk b { font-family: var(--font-mono); font-weight: 700; font-variant-numeric: tabular-nums; font-size: 1.4rem; color: var(--neon); display: block; }
+.trendhead__wk b { font-family: var(--font-mono); font-weight: 700; font-variant-numeric: tabular-nums; font-size: 1.1rem; color: var(--neon); display: block; }
 .trendhead__delta { font-weight: 700; font-size: 0.9rem; }
 .trendhead__delta.up { color: var(--neon); }
 .trendhead__delta.down { color: var(--pink); }
