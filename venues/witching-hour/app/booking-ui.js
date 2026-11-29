@@ -237,9 +237,9 @@ function stepWhen(s, def, n) {
       grid.append(el('button', {
         class: `slot ${sel ? 'is-sel' : ''}${tight ? ' slot--tight' : ''}`,
         type: 'button',
-        'aria-label': tight ? `${hhmm(slot.local_start)} — filling up` : hhmm(slot.local_start),
+        'aria-label': tight ? `${hhmm(slot.local_start)} — filling up, ${slot.remaining} left` : hhmm(slot.local_start),
         onclick: () => { flow.selectSlot(slot.local_start); render(); },
-      }, hhmm(slot.local_start)));
+      }, hhmm(slot.local_start), tight ? el('span', { class: 'slot__note', text: `${slot.remaining} left` }) : null));
     }
     body.push(grid);
   }
