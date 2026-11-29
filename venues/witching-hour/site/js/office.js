@@ -91,8 +91,16 @@
       $('#bento').replaceChildren(h('div', { class: 'tile tile--full' }, h('p', { class: 'empty', text: 'Could not load bookings from the engine. Is the server running?' })));
       return;
     }
+    let noShows = [];
+    try {
+      const since = new Date(today.today + 'T00:00:00');
+      since.setDate(since.getDate() - 14);
+      const fromDate = since.toISOString().slice(0, 10);
+      const r = await adminGet('/bookings', { state: 'no_show', from_date: fromDate, to_date: today.today, limit: '200' });
+      noShows = r.bookings ?? [];
+    } catch { /* no-show tile just shows nothing for this run */ }
     renderGreeting(me, today);
-    renderBento(today, bookingsRes.bookings ?? []);
+    renderBento(today, bookingsRes.bookings ?? [], noShows);
   }
 
   function renderGreeting(me, today) {
@@ -116,7 +124,7 @@
 
   const isLive = (b) => !['cancelled', 'expired', 'no_show'].includes(b.state);
 
-  function renderBento(today, bookings) {
+  function renderBento(today, bookings, noShows) {
     const bento = $('#bento');
     const live = bookings.filter(isLive);
     const revenueCents = live.reduce((s, b) => s + (b.total_cents || 0), 0);
@@ -133,12 +141,12 @@
       // Trends + mix
       revenueTrendTile(live, today.today),
       weekTile(today.upcoming_days ?? []),
-      locationTile(live),
-      occupancyTile(live),
+      siteComparisonTile(live),
       topPackagesTile(byPkg),
+      noShowTile(noShows ?? []),
       attentionTile(today.needs_attention ?? []),
       // The full bookings ledger
-      bookingsTile(bookings),
+      bookingsTile(bookings, today.today),
       // Venue-layer: corporate pipeline + passes
       enquiriesTile(),
       vouchersTile(),
@@ -196,44 +204,6 @@
     return tile('tile--2', 'var(--neon)', 'Revenue trend (booked)', 'trophy', head, spark, axis);
   }
 
-  // Peak concurrency per site (a sweep over every booking's [start, end) in the
-  // fortnight) against the resource's capacity — how full each course gets at
-  // its busiest, not a whole-day total compared to a per-slot limit.
-  function occupancyTile(live) {
-    const bySite = new Map();
-    for (const b of live) {
-      const rk = pkgResourceKey(b.package_key);
-      if (!rk) continue;
-      if (!bySite.has(rk)) bySite.set(rk, []);
-      bySite.get(rk).push(b);
-    }
-    const rows = [...bySite.entries()].map(([rk, list]) => {
-      const cap = capByKey(rk);
-      const events = [];
-      for (const b of list) {
-        const start = dateIdx(b.local_date) * 1440 + toMin(b.local_start);
-        const g = b.guests_total || 0;
-        events.push([start, g], [start + (b.duration_min || 60), -g]);
-      }
-      events.sort((a, c) => a[0] - c[0] || a[1] - c[1]); // ends before starts at a tie
-      let cur = 0, peak = 0;
-      for (const [, d] of events) { cur += d; if (cur > peak) peak = cur; }
-      return { site: resourceName(rk), cap, peak, pct: cap ? Math.round((peak / cap) * 100) : 0 };
-    }).sort((a, b) => b.pct - a.pct);
-    const body = rows.length
-      ? h('div', { class: 'occ' }, rows.map((r, i) => {
-          const hot = r.pct >= 85;
-          return h('div', {},
-            h('div', { class: 'occrow__top' },
-              h('span', { class: 'occrow__name' }, icon(i === 0 ? 'witch' : 'ghost'), h('b', { text: r.site })),
-              h('span', { class: 'occrow__pct' + (hot ? ' hot' : ''), text: r.pct + '%' })),
-            h('span', { class: 'occrow__bar' }, h('span', { class: 'occrow__fill' + (hot ? ' hot' : ''), style: { width: Math.min(100, r.pct) + '%' } })),
-            h('p', { class: 'occrow__sub', text: `Peak ${r.peak} of ${r.cap} players at its busiest` }));
-        }))
-      : h('p', { class: 'empty', text: 'No upcoming bookings to measure.' });
-    return tile('tile--2', 'var(--purple)', 'Peak occupancy by site', 'pin', body);
-  }
-
   function weekTile(days) {
     const max = Math.max(1, ...days.map((d) => d.bookings));
     const bars = days.length
@@ -246,24 +216,73 @@
     return tile('tile--2', 'var(--neon)', 'The week ahead', 'clock', bars);
   }
 
-  function locationTile(bookings) {
-    const counts = new Map();
-    for (const b of bookings) {
-      if (['cancelled', 'expired', 'no_show'].includes(b.state)) continue;
+  // Owner ask: "no-show/cancellation tracking per site and package, so I can
+  // see which slots or deals are bleeding bookings." Fed by a dedicated
+  // state=no_show fetch over the last 14 days (load() does this separately
+  // since the main fetch only looks forward from today).
+  function noShowTile(noShows) {
+    const bySite = new Map();
+    for (const b of noShows) {
       const loc = packageLoc(b.package_key);
-      counts.set(loc, (counts.get(loc) ?? 0) + 1);
+      if (!bySite.has(loc)) bySite.set(loc, new Map());
+      const byPkg = bySite.get(loc);
+      byPkg.set(b.package_key, (byPkg.get(b.package_key) ?? 0) + 1);
     }
-    const entries = [...counts.entries()].filter(([k]) => k !== '—').sort((a, b) => b[1] - a[1]);
-    const max = Math.max(1, ...entries.map(([, n]) => n));
-    const palette = ['var(--neon)', 'var(--purple)', 'var(--pink)', 'var(--orange)'];
-    const body = entries.length
-      ? h('div', { class: 'locsplit' }, entries.map(([name, n], i) =>
-          h('div', { class: 'locrow' },
-            h('span', { class: 'locrow__name' }, icon(i === 0 ? 'witch' : 'ghost'), h('b', { text: name })),
-            h('span', { class: 'locrow__n', text: String(n) }),
-            h('span', { class: 'locrow__bar' }, h('span', { class: 'locrow__fill', style: { width: Math.round((n / max) * 100) + '%', background: palette[i % palette.length], boxShadow: '0 0 12px ' + palette[i % palette.length] } })))))
-      : h('p', { class: 'empty', text: 'No upcoming bookings to split by site.' });
-    return tile('tile--2', 'var(--purple)', 'Upcoming by site', 'pin', body);
+    const sections = [...bySite.entries()].sort((a, b) => b[1].size - a[1].size);
+    const body = noShows.length
+      ? h('div', {}, sections.map(([site, byPkg]) => {
+          const total = [...byPkg.values()].reduce((s, n) => s + n, 0);
+          const worst = [...byPkg.entries()].sort((a, b) => b[1] - a[1]);
+          return h('div', { class: 'noshow__site' },
+            h('div', { class: 'noshow__head' }, h('b', { text: site }), h('span', { text: `${total} in the last 14 days` })),
+            h('ul', { class: 'noshow__pkgs' }, worst.map(([key, n]) =>
+              h('li', {}, h('span', { text: packageName(key) }), h('b', { text: String(n) })))));
+        }))
+      : h('p', { class: 'empty', text: 'No no-shows in the last 14 days.' });
+    return tile('tile--2', 'var(--pink)', 'No-shows (14 days)', 'bat', body);
+  }
+
+  // Owner ask: "a real side-by-side site comparison view (revenue, occupancy,
+  // spend/head)" instead of reading two separate tiles and doing the compare
+  // in your head.
+  function siteComparisonTile(live) {
+    const bySite = new Map();
+    for (const b of live) {
+      const rk = pkgResourceKey(b.package_key);
+      if (!rk) continue;
+      if (!bySite.has(rk)) bySite.set(rk, { bookings: 0, guests: 0, revenue: 0, events: [] });
+      const e = bySite.get(rk);
+      e.bookings += 1;
+      e.guests += b.guests_total || 0;
+      e.revenue += b.total_cents || 0;
+      const start = dateIdx(b.local_date) * 1440 + toMin(b.local_start);
+      const g = b.guests_total || 0;
+      e.events.push([start, g], [start + (b.duration_min || 60), -g]);
+    }
+    const rows = [...bySite.entries()].map(([rk, e]) => {
+      const cap = capByKey(rk);
+      const sorted = [...e.events].sort((a, c) => a[0] - c[0] || a[1] - c[1]);
+      let cur = 0, peak = 0;
+      for (const [, d] of sorted) { cur += d; if (cur > peak) peak = cur; }
+      return {
+        site: resourceName(rk), bookings: e.bookings, revenue: e.revenue, guests: e.guests,
+        occPct: cap ? Math.round((peak / cap) * 100) : 0,
+        spendPerHead: e.guests ? Math.round(e.revenue / e.guests) : 0,
+      };
+    }).sort((a, b) => b.revenue - a.revenue);
+    const headRow = h('div', { class: 'cmprow cmprow--head' },
+      h('span', { text: 'Site' }), h('span', { text: 'Bookings' }), h('span', { text: 'Revenue' }),
+      h('span', { text: 'Peak occupancy' }), h('span', { text: 'Spend / head' }));
+    const body = rows.length
+      ? h('div', { class: 'cmp' }, headRow, rows.map((r) =>
+          h('div', { class: 'cmprow' },
+            h('span', {}, h('b', { text: r.site })),
+            h('span', { text: String(r.bookings) }),
+            h('span', { text: money(r.revenue) }),
+            h('span', { text: r.occPct + '%' }),
+            h('span', { text: money(r.spendPerHead) }))))
+      : h('p', { class: 'empty', text: 'No upcoming bookings to compare yet.' });
+    return tile('tile--full', 'var(--purple)', 'Site comparison', 'pin', body);
   }
 
   function statusOf(b) {
@@ -273,7 +292,7 @@
     if (b.total_cents > b.paid_cents) return ['owing', 'Owing'];
     return ['paid', b.state];
   }
-  function bookingsTile(bookings) {
+  function bookingsTile(bookings, todayDate) {
     const live = bookings.filter((b) => !['cancelled', 'expired', 'no_show'].includes(b.state));
     const rows = live.slice(0, 16).map((b) => {
       const [tone, label] = statusOf(b);
@@ -284,10 +303,12 @@
         h('span', { class: 'stat stat--' + tone, text: label }),
         h('span', { class: 'drow__amt', text: money(b.total_cents) }));
     });
+    const foot = h('p', { class: 'tile__foot' },
+      h('a', { class: 'textlink', href: `/admin/#/reports?date=${todayDate}`, target: '_blank', rel: 'noopener', text: "Today's run sheet (check guests in, print it) →" }),
+      live.length ? h('span', {}, ' · ', h('a', { class: 'textlink', href: '/admin', target: '_blank', rel: 'noopener', text: `see all ${live.length} in the full admin →` })) : null);
     const body = live.length
-      ? [h('div', { class: 'dlist scrolly' }, rows),
-         h('p', { class: 'tile__foot' }, h('a', { class: 'textlink', href: '/admin', target: '_blank', rel: 'noopener', text: `See all ${live.length} in the full admin →` }))]
-      : [h('p', { class: 'empty', text: 'No upcoming bookings.' })];
+      ? [h('div', { class: 'dlist scrolly' }, rows), foot]
+      : [h('p', { class: 'empty', text: 'No upcoming bookings.' }), foot];
     return tile('tile--full', 'var(--neon)', 'Upcoming bookings', 'ticket', ...body);
   }
 
@@ -299,9 +320,18 @@
         onclick: () => { store.setEnquiryStatus(rec.id, s); renderEnquiriesInto(); } });
     }));
     const bits = [rec.siteLabel, rec.group ? rec.group + ' people' : null, rec.hireLabel, rec.dates].filter(Boolean).join(' · ');
+    // Staff need a way to actually act on this, not just read it: always show
+    // contact details as click-to-call/email links, separate from the request
+    // details line.
+    const contact = h('div', { class: 'enq__contact' },
+      rec.email ? h('a', { href: 'mailto:' + rec.email, text: rec.email }) : null,
+      rec.phone ? h('a', { href: 'tel:' + rec.phone, text: rec.phone }) : null);
     return h('article', { class: 'enq', 'data-status': rec.status },
       h('div', { class: 'enq__top' },
-        h('div', {}, h('div', { class: 'enq__name', text: rec.name + (rec.company ? ' · ' + rec.company : '') }), h('div', { class: 'enq__sub', text: bits || rec.email })),
+        h('div', {},
+          h('div', { class: 'enq__name', text: rec.name + (rec.company ? ' · ' + rec.company : '') }),
+          bits ? h('div', { class: 'enq__sub', text: bits }) : null,
+          contact),
         seg),
       rec.message ? h('p', { class: 'enq__msg', text: rec.message }) : null);
   }
@@ -325,17 +355,45 @@
   }
 
   /* ---- Vouchers (store) ---------------------------------------------- */
+  function voucherRow(v) {
+    const amt = v.amount_cents ?? (v.amount || 0) * 100;
+    return h('div', { class: 'vch' + (v.redeemed ? ' vch--redeemed' : '') },
+      h('div', {}, h('div', { class: 'vch__code', text: v.code }),
+        h('div', { class: 'vch__meta', text: [v.label, v.to ? 'for ' + v.to : null, fmtTs(v.created), v.redeemed ? 'redeemed ' + fmtTs(v.redeemedAt) : null].filter(Boolean).join(' · ') })),
+      h('div', { style: 'display:flex;align-items:center;gap:10px' },
+        h('div', { class: 'vch__amt', text: money(amt) }),
+        h('button', { type: 'button', class: 'btn btn--ghost btn--sm', text: v.redeemed ? 'Undo' : 'Redeem',
+          onclick: () => { store.setVoucherRedeemed(v.id, !v.redeemed); renderVouchersInto(); } })));
+  }
+  function renderVouchersInto() {
+    const box = document.getElementById('vchBox');
+    if (!box) return;
+    const items = store.listVouchers();
+    const outstanding = items.filter((v) => !v.redeemed).reduce((s, v) => s + (v.amount_cents ?? (v.amount || 0) * 100), 0);
+    const lookupErr = h('p', { class: 'err hidden', style: 'margin:6px 0 0' });
+    const lookupInput = h('input', { type: 'text', placeholder: 'Redeem by code (e.g. WH-ABC123)', style: 'text-transform:uppercase' });
+    const lookup = h('div', { class: 'field', style: 'margin-bottom:12px' },
+      h('div', { style: 'display:flex;gap:8px' },
+        lookupInput,
+        h('button', { type: 'button', class: 'btn btn--primary btn--sm', text: 'Find', onclick: () => {
+          const rec = store.findVoucherByCode(lookupInput.value);
+          if (!rec) { lookupErr.textContent = 'No voucher found for that code.'; lookupErr.classList.remove('hidden'); return; }
+          store.setVoucherRedeemed(rec.id, true);
+          lookupInput.value = '';
+          renderVouchersInto();
+        } })),
+      lookupErr);
+    const sub = items.length ? h('p', { class: 'kpi__sub', style: 'margin:0 0 10px' }, `${money(outstanding)} in unredeemed passes`) : null;
+    const body = items.length
+      ? [lookup, sub, h('div', { class: 'scrolly' }, items.map(voucherRow))]
+      : [h('div', { class: 'empty' }, h('p', { text: 'No passes sold yet.' }), h('p', {}, h('a', { class: 'textlink', href: '/vouchers.html', text: 'Sell a test voucher →' })))];
+    box.replaceChildren(...body);
+  }
   function vouchersTile() {
     const items = store.listVouchers();
-    const total = items.reduce((s, v) => s + (v.amount_cents ?? (v.amount || 0) * 100), 0);
-    const sub = items.length ? h('p', { class: 'kpi__sub', style: 'margin:0 0 10px' }, `${money(total)} in passes outstanding`) : null;
-    const body = items.length
-      ? h('div', { class: 'scrolly' }, items.map((v) =>
-          h('div', { class: 'vch' },
-            h('div', {}, h('div', { class: 'vch__code', text: v.code }), h('div', { class: 'vch__meta', text: [v.label, v.to ? 'for ' + v.to : null, fmtTs(v.created)].filter(Boolean).join(' · ') })),
-            h('div', { class: 'vch__amt', text: money(v.amount_cents ?? (v.amount || 0) * 100) }))))
-      : h('div', { class: 'empty' }, h('p', { text: 'No passes sold yet.' }), h('p', {}, h('a', { class: 'textlink', href: '/vouchers.html', text: 'Sell a test voucher →' })));
-    return tile('tile--2', 'var(--neon)', `Passes sold (${items.length})`, 'gift', sub, body);
+    const t = tile('tile--2', 'var(--neon)', `Passes sold (${items.length})`, 'gift', h('div', { id: 'vchBox' }));
+    setTimeout(renderVouchersInto, 0);
+    return t;
   }
 
   /* ---- Boot ----------------------------------------------------------- */

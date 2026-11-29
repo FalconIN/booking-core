@@ -144,6 +144,7 @@
   font-size: 0.98rem;
   letter-spacing: 0.01em;
   border: 1px solid transparent;
+  border-radius: 10px;
   background: transparent;
   color: var(--white);
   transition: transform 0.18s var(--ease), box-shadow 0.22s var(--ease), background 0.2s var(--ease), color 0.2s var(--ease);
@@ -570,6 +571,37 @@ main {
   text-shadow: none;
 }
 
+/* Deals grouped into collapsible sections so the full grid isn't one big
+   wall of cards at once. */
+.deals-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.deals-group {
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+}
+.deals-group__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 22px;
+  cursor: pointer;
+  list-style: none;
+  font-family: var(--font-body);
+  font-weight: 800;
+  font-size: 1.05rem;
+}
+.deals-group__summary::-webkit-details-marker { display: none; }
+.deals-group__summary::marker { content: ''; }
+.deals-group__title { display: flex; align-items: center; gap: 10px; }
+.deals-group__count { color: var(--muted); font-weight: 400; font-size: 0.85rem; }
+.deals-group__chev { width: 18px; height: 18px; color: var(--neon); flex-shrink: 0; transition: transform 0.2s var(--ease); }
+.deals-group[open] .deals-group__chev { transform: rotate(180deg); }
+.deals-group__body { padding: 4px 22px 22px; border-top: 1px solid var(--line); }
+
 /* ---- Pricing table -------------------------------------------------- */
 .ptable {
   width: 100%;
@@ -748,62 +780,6 @@ main {
 .stars {
   color: var(--neon);
   text-shadow: var(--glow-neon);
-}
-
-/* ---- Leaderboards --------------------------------------------------- */
-.boards {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 22px;
-}
-.board {
-  background: var(--bg-2);
-  border: 1px solid var(--line);
-}
-.board__head {
-  padding: 18px 20px;
-  border-bottom: 1px solid var(--line-strong);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.board__head h3 {
-  font-family: var(--font-body);
-  font-weight: 800;
-  font-size: 1.1rem;
-}
-.board ol {
-  list-style: none;
-  counter-reset: rank;
-  margin: 0;
-  padding: 8px 0;
-}
-.board li {
-  counter-increment: rank;
-  display: grid;
-  grid-template-columns: 34px 1fr auto;
-  align-items: center;
-  gap: 10px;
-  padding: 11px 20px;
-  border-bottom: 1px solid var(--line);
-  font-size: 0.95rem;
-}
-.board li:last-child {
-  border-bottom: 0;
-}
-.board li::before {
-  content: counter(rank);
-  font-family: var(--font-display);
-  font-size: 1.3rem;
-  color: var(--muted-dim);
-  text-align: center;
-}
-.board li:nth-child(1)::before { color: var(--neon); text-shadow: var(--glow-neon); }
-.board li:nth-child(2)::before { color: var(--pink); }
-.board li:nth-child(3)::before { color: var(--orange); }
-.board li .score {
-  font-weight: 700;
-  color: var(--neon);
 }
 
 /* ---- Forms ---------------------------------------------------------- */
@@ -1193,8 +1169,7 @@ main {
 @media (max-width: 920px) {
   .cards,
   .split,
-  .loc-grid,
-  .boards {
+  .loc-grid {
     grid-template-columns: 1fr;
   }
   .footer__grid {

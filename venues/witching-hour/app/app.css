@@ -435,6 +435,23 @@ button.cal__day:hover { border-color: var(--neon); color: var(--neon); }
   color: var(--neon);
   letter-spacing: 0.12em;
 }
+.conf__refbadge {
+  margin: 26px auto 0;
+  padding: 18px 24px;
+  max-width: 360px;
+  background: var(--bg-2);
+  border: 2px solid var(--neon);
+  box-shadow: 0 0 24px rgba(26,255,60,0.35);
+}
+.conf__refcap { margin: 0 0 6px; color: var(--muted); font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.1em; }
+.conf__refbig {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: clamp(2rem, 8vw, 2.6rem);
+  color: var(--neon);
+  letter-spacing: 0.16em;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .conf__mark { animation: none; }

@@ -1,7 +1,14 @@
 /* The Witching Hour — Back Office dashboard (bento). Built on tokens.css +
    main.css. Real bookings come from the admin API (staff key); corporate
    enquiries and passes come from the venue-layer store. Sharp corners,
-   neon-on-near-black, same horror system as the rest of the site. */
+   neon-on-near-black, same colour system as the rest of the site — but this
+   is a working tool staff read numbers off of under pressure, not the
+   marketing site, so its own headings/numbers use Archivo (bold, squared,
+   built for reading at a glance — the same face the generic /admin uses),
+   never the Creepster display face. The nav/footer brandmark is shared chrome
+   from the rest of the site and keeps Creepster untouched: --font-office is
+   a dedicated variable, not an override of --font-display. */
+:root { --font-office: 'Archivo', var(--font-body); }
 
 /* ---- Sign in -------------------------------------------------------- */
 .signin {
@@ -11,9 +18,9 @@
   border: 1px solid var(--line-strong);
   padding: clamp(24px, 4vw, 40px);
 }
-.signin h1 { font-family: var(--font-display); font-size: 2.4rem; color: var(--neon); text-shadow: var(--glow-neon); }
+.signin h1 { font-family: var(--font-office); font-weight: 700; font-size: 2.4rem; color: var(--neon); text-shadow: var(--glow-neon); }
 .signin p { color: var(--muted); margin: 8px 0 20px; font-size: 0.92rem; }
-.signin .err { color: var(--pink); font-size: 0.86rem; margin-top: 10px; }
+.signin .err, .tile .err { color: var(--pink); font-size: 0.86rem; margin-top: 10px; }
 
 /* ---- Dashboard head ------------------------------------------------- */
 .office-top {
@@ -24,7 +31,7 @@
   flex-wrap: wrap;
   margin-bottom: clamp(18px, 3vw, 28px);
 }
-.office-top .greet { font-family: var(--font-display); font-size: clamp(2rem, 5vw, 3rem); color: var(--white); line-height: 1; }
+.office-top .greet { font-family: var(--font-office); font-weight: 700; font-size: clamp(2rem, 5vw, 3rem); color: var(--white); line-height: 1; }
 .office-top .greet span { color: var(--neon); text-shadow: var(--glow-neon); }
 .office-top .sub { color: var(--muted); margin-top: 6px; font-size: 0.92rem; }
 
@@ -67,8 +74,11 @@
 
 /* KPI */
 .kpi__num {
-  font-family: var(--font-display);
-  font-size: clamp(2.4rem, 5vw, 3.2rem);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  font-size: clamp(2.2rem, 4.6vw, 3rem);
   line-height: 1;
   color: var(--neon);
   text-shadow: var(--glow-neon);
@@ -94,7 +104,7 @@
 .locrow__name svg { width: 20px; height: 20px; }
 .locrow__bar { grid-column: 1 / -1; height: 8px; background: var(--bg-3); position: relative; }
 .locrow__fill { position: absolute; inset: 0 auto 0 0; }
-.locrow__n { font-family: var(--font-display); font-size: 1.3rem; color: var(--neon); }
+.locrow__n { font-family: var(--font-mono); font-weight: 700; font-variant-numeric: tabular-nums; font-size: 1.3rem; color: var(--neon); }
 
 /* Lists (bookings / needs) */
 .dlist { margin-top: 14px; display: grid; }
@@ -134,6 +144,9 @@
 .enq__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .enq__name { font-family: var(--font-body); font-weight: 800; }
 .enq__sub { color: var(--muted); font-size: 0.82rem; margin-top: 2px; }
+.enq__contact { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
+.enq__contact a { color: var(--neon); font-size: 0.82rem; font-weight: 700; }
+.enq__contact a:hover { text-decoration: underline; }
 .enq__msg { margin-top: 8px; color: var(--muted); font-size: 0.85rem; white-space: pre-line; }
 
 .seg { display: inline-flex; border: 1px solid var(--line-strong); flex: 0 0 auto; }
@@ -152,7 +165,26 @@
 .vch:last-child { border-bottom: 0; }
 .vch__code { font-family: var(--font-mono); font-weight: 700; letter-spacing: 0.1em; color: var(--neon); text-shadow: var(--glow-neon); }
 .vch__meta { color: var(--muted); font-size: 0.82rem; }
-.vch__amt { font-family: var(--font-display); font-size: 1.2rem; color: var(--white); }
+.vch__amt { font-family: var(--font-mono); font-weight: 700; font-variant-numeric: tabular-nums; font-size: 1.2rem; color: var(--white); }
+.vch--redeemed { opacity: 0.55; }
+.vch--redeemed .vch__code { color: var(--muted); text-shadow: none; }
+
+/* Site comparison */
+.cmp { margin-top: 14px; display: grid; }
+.cmprow { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1.2fr 1fr; gap: 12px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 0.9rem; }
+.cmprow:last-child { border-bottom: 0; }
+.cmprow--head { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.cmprow span:not(:first-child) { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { .cmprow { grid-template-columns: 1fr 1fr 1fr; } .cmprow span:nth-child(4), .cmprow span:nth-child(5) { display: none; } }
+
+/* No-shows */
+.noshow__site { margin-top: 14px; }
+.noshow__site:first-child { margin-top: 0; }
+.noshow__head { display: flex; justify-content: space-between; align-items: baseline; font-size: 0.9rem; }
+.noshow__head span { color: var(--muted); font-size: 0.82rem; }
+.noshow__pkgs { list-style: none; margin: 6px 0 0; padding: 0; }
+.noshow__pkgs li { display: flex; justify-content: space-between; padding: 4px 0; font-size: 0.86rem; color: var(--muted); }
+.noshow__pkgs li b { color: var(--white); font-weight: 700; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
 .empty { text-align: center; color: var(--muted-dim); padding: 24px 12px; border: 1px dashed var(--line-strong); margin-top: 12px; }
 .tile__foot { margin-top: 14px; }
@@ -161,7 +193,7 @@
 /* Revenue trend sparkline */
 .trendhead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
 .trendhead__wk { font-size: 0.82rem; color: var(--muted); }
-.trendhead__wk b { font-family: var(--font-display); font-size: 1.4rem; color: var(--neon); display: block; }
+.trendhead__wk b { font-family: var(--font-mono); font-weight: 700; font-variant-numeric: tabular-nums; font-size: 1.4rem; color: var(--neon); display: block; }
 .trendhead__delta { font-weight: 700; font-size: 0.9rem; }
 .trendhead__delta.up { color: var(--neon); }
 .trendhead__delta.down { color: var(--pink); }
@@ -175,7 +207,7 @@
 .occrow__top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .occrow__name { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .occrow__name svg { width: 18px; height: 18px; color: var(--accent, var(--neon)); }
-.occrow__pct { font-family: var(--font-display); font-size: 1.6rem; color: var(--neon); }
+.occrow__pct { font-family: var(--font-mono); font-weight: 700; font-variant-numeric: tabular-nums; font-size: 1.6rem; color: var(--neon); }
 .occrow__pct.hot { color: var(--orange); }
 .occrow__bar { height: 10px; background: var(--bg-3); position: relative; margin-top: 7px; }
 .occrow__fill { position: absolute; inset: 0 auto 0 0; background: var(--neon); box-shadow: var(--glow-neon); }

@@ -17,13 +17,31 @@
     );
   }
 
-  const stats = document.getElementById('whyStats');
-  if (stats) {
-    [['2', 'haunted sites'], ['39', 'holes in total'], ['15+', 'XXX course age gate'], ['∞', 'screams']].forEach(([n, l]) =>
-      stats.append(
-        h('div', { class: 'card reveal', style: 'text-align:center' },
-          h('div', { class: 'deal__price', style: 'font-size:2.6rem', text: n }),
-          h('p', { class: 'muted', text: l })
+  /* A different three reviews to the homepage marquee, picked for spread
+     across the audience segments (corporate, family, date night). */
+  const quotes = document.getElementById('whyQuotes');
+  if (quotes) {
+    const picks = ['Priya, Scary City', 'The Okafor whānau', 'Sam & Jordan'];
+    picks.map((by) => WH.reviews.find((r) => r.by === by)).filter(Boolean).forEach((r) =>
+      quotes.append(
+        h('div', { class: 'card reveal' },
+          h('p', { style: 'font-style:italic', text: '“' + r.quote + '”' }),
+          h('p', { class: 'muted', style: 'margin-top:14px;font-weight:700;color:var(--neon)', text: r.by })
+        )
+      )
+    );
+  }
+
+  /* Three real FAQ entries (same data as faq.html), not a separate set of
+     answers to keep in sync. */
+  const faqTeaser = document.getElementById('whyFaqTeaser');
+  if (faqTeaser) {
+    const picks = ['Is it actually scary?', 'Do I need to book?', 'Can we have a drink?'];
+    picks.map((q) => WH.faq.find((f) => f.q === q)).filter(Boolean).forEach((f) =>
+      faqTeaser.append(
+        h('div', { class: 'card reveal' },
+          h('h3', { style: 'font-size:1.05rem', text: f.q }),
+          h('p', { class: 'muted', style: 'margin-top:8px', text: f.a })
         )
       )
     );
