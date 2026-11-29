@@ -132,15 +132,17 @@ function rail(s) {
 }
 
 // ---- step shell ----------------------------------------------------------
-function stepShell(s, def, n, body, summaryText) {
-  const isOpen = ui.open === def.id;
-  const isDone = ui.done.has(def.id) && !isOpen;
-  const card = el('div', { class: `flow-step ${isOpen ? 'is-open' : isDone ? 'is-done' : 'hidden-step'}` });
+// Only the open step is ever passed in now (paintAll renders one stage at a
+// time), so this just lays out that single card plus a Back control.
+function stepShell(s, def, n, body) {
+  const defs = stepsFor(s);
+  const idx = defs.findIndex((d) => d.id === def.id);
+  const back = idx > 0
+    ? el('button', { class: 'step-back', type: 'button', 'aria-label': `Back to ${defs[idx - 1].short}`, onclick: () => openStep(defs[idx - 1].id) }, '←')
+    : null;
+  const card = el('div', { class: 'flow-step is-open' });
   card.append(
-    el('div', { class: 'flow-step__head' }, el('span', { class: 'flow-step__n', text: String(n) }), el('h3', { text: def.title })),
-    el('div', { class: 'flow-step__summary' },
-      el('span', { text: summaryText ?? '' }),
-      isDone ? el('button', { class: 'change', type: 'button', onclick: () => openStep(def.id) }, 'Change') : null),
+    el('div', { class: 'flow-step__head' }, back, el('span', { class: 'flow-step__n', text: String(n) }), el('h3', { text: def.title })),
     el('div', { class: 'flow-step__body' }, ...(Array.isArray(body) ? body : [body]))
   );
   return card;
@@ -594,16 +596,17 @@ function paintAll() {
   }
 
   const defs = stepsFor(s);
-  const nodes = defs.map((def, i) => {
-    const n = i + 1;
-    if (def.id === 'location') return stepLocation(s, def, n);
-    if (def.id === 'experience') return stepExperience(s, def, n);
-    if (def.id === 'when') return stepWhen(s, def, n);
-    if (def.id === 'players') return stepPlayers(s, def, n);
-    if (def.id === 'extras') return stepExtras(s, def, n);
-    return stepDetails(s, def, n);
-  });
-  steps.replaceChildren(rail(s), ...nodes);
+  const openDef = defs.find((d) => d.id === ui.open) ?? defs[0];
+  const n = defs.indexOf(openDef) + 1;
+  const node = (() => {
+    if (openDef.id === 'location') return stepLocation(s, openDef, n);
+    if (openDef.id === 'experience') return stepExperience(s, openDef, n);
+    if (openDef.id === 'when') return stepWhen(s, openDef, n);
+    if (openDef.id === 'players') return stepPlayers(s, openDef, n);
+    if (openDef.id === 'extras') return stepExtras(s, openDef, n);
+    return stepDetails(s, openDef, n);
+  })();
+  steps.replaceChildren(rail(s), node);
   summary.replaceChildren(...cartView(s));
 }
 

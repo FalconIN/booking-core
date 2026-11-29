@@ -75,15 +75,23 @@
 .flow-step.is-open {
   border-color: var(--line-strong);
 }
-.flow-step.is-done .flow-step__body,
-.flow-step.hidden-step .flow-step__body { display: none; }
-.flow-step.hidden-step { opacity: 0.6; }
 .flow-step__head {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 16px 20px;
 }
+.step-back {
+  width: 30px; height: 30px;
+  flex: 0 0 auto;
+  display: grid; place-content: center;
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+  font-size: 1rem;
+  cursor: pointer;
+}
+.step-back:hover { color: var(--neon); border-color: var(--neon); }
 .flow-step__n {
   width: 30px; height: 30px;
   flex: 0 0 auto;
@@ -94,34 +102,14 @@
   background: var(--neon);
   box-shadow: var(--glow-neon);
 }
-.flow-step.hidden-step .flow-step__n { background: var(--bg-3); color: var(--muted-dim); box-shadow: none; }
 .flow-step__head h3 {
   font-family: var(--font-body);
   font-weight: 800;
   font-size: 1.1rem;
 }
-.flow-step__summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 0 20px 14px;
-  color: var(--neon);
-  font-size: 0.92rem;
-}
-.flow-step.is-open .flow-step__summary,
-.flow-step.hidden-step .flow-step__summary { display: none; }
 .flow-step__body {
   padding: 4px 20px 22px;
 }
-.change {
-  background: transparent;
-  border: 1px solid var(--line-strong);
-  color: var(--muted);
-  padding: 5px 11px;
-  font-size: 0.8rem;
-}
-.change:hover { color: var(--neon); border-color: var(--neon); }
 
 /* ---- Option grids (locations, courses, deals) ---------------------- */
 .opt-grid {
