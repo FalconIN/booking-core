@@ -47,10 +47,8 @@ const whenLabel = (date, start) => (date ? (start ? `${dayLabel(date)}, ${hhmm(s
 // Locations are a venue concept (the engine has none): each is one resource,
 // and a package belongs to a site by its key prefix.
 const LOCATIONS = [
-  { id: 'brewtown', prefix: 'bt_', name: 'Haunting Hutt', place: 'Brewtown, Upper Hutt', scene: 'witch',
-    blurb: 'Two courses under one roof: the family-friendly Classic and the 15+ XXX. Play either, or all 26 holes as a Combo.' },
-  { id: 'wgtn_city', prefix: 'wc_', name: 'Scary City', place: 'Te Aro, Wellington', scene: 'ghost',
-    blurb: '13 haunted holes in the heart of town — perfect for a date night or an after-work fright.' },
+  { id: 'brewtown', prefix: 'bt_', name: 'Haunting Hutt', place: 'Brewtown, Upper Hutt', scene: 'witch' },
+  { id: 'wgtn_city', prefix: 'wc_', name: 'Scary City', place: 'Te Aro, Wellington', scene: 'ghost' },
 ];
 const locationOf = (key) => LOCATIONS.find((l) => String(key ?? '').startsWith(l.prefix)) ?? null;
 
@@ -159,8 +157,7 @@ function stepLocation(s, def, n) {
     grid.append(el('button', { class: `opt ${sel ? 'is-sel' : ''}`, type: 'button', onclick: () => chooseLocation(loc) },
       el('span', { class: 'opt__scene' + (loc.scene === 'ghost' ? ' opt__scene--purple' : '') }, WHicon(loc.scene)),
       el('span', { class: 'name', text: loc.name }),
-      el('span', { class: 'sub', text: loc.place }),
-      el('span', { class: 'sub', style: 'margin-top:4px', text: loc.blurb })));
+      el('span', { class: 'sub', text: loc.place })));
   }
   return stepShell(s, def, n, [grid, continueBtn('Continue', Boolean(ui.location), () => advance(s, 'location'))], ui.location?.name);
 }
