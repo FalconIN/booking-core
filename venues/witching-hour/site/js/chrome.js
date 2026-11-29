@@ -196,15 +196,10 @@
     );
   }
 
-  /* ---- Fog + glow atmosphere ----------------------------------------- */
+  /* ---- Drifting mote atmosphere --------------------------------------- */
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!reduce) {
-    const fx = h('div', { class: 'fx', 'aria-hidden': 'true' },
-      h('div', { class: 'fx__fog' }),
-      h('div', { class: 'fx__glow fx__glow--a' }),
-      h('div', { class: 'fx__glow fx__glow--b' }),
-      h('div', { class: 'fx__glow fx__glow--c' })
-    );
+    const fx = h('div', { class: 'fx', 'aria-hidden': 'true' });
     // A handful of drifting neon motes.
     for (let i = 0; i < 14; i++) {
       const left = Math.round(Math.random() * 100);
