@@ -353,7 +353,12 @@ export function registerAdminRoutes(router, { pool, ctx, adapter }) {
   );
 
   router.get('/api/v1/admin/bookings/:id', { auth: 'staff', schema: { params: IdParam } }, async (req, res) => {
-    const { rows } = await pool.query('SELECT * FROM bookings WHERE id = $1', [req.params.id]);
+    const { rows } = await pool.query(
+      `SELECT b.*, c.name AS customer_name, c.email AS customer_email, c.phone_e164 AS customer_phone
+         FROM bookings b LEFT JOIN customers c ON c.id = b.customer_id
+        WHERE b.id = $1`,
+      [req.params.id]
+    );
     const booking = rows[0];
     if (!booking) throw notFound('booking not found');
     const { rows: items } = await pool.query('SELECT * FROM booking_items WHERE booking_id = $1', [booking.id]);

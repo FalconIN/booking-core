@@ -85,6 +85,16 @@
 
   WH.money = (n) => '$' + n;
 
+  // One colour per location, used consistently everywhere a deal's "where"
+  // is shown as a tag (pricing page, homepage featured deals): Haunting Hutt
+  // is purple, Scary City is neon, anything playable at both sites is pink —
+  // never an arbitrary per-deal colour.
+  WH.whereTag = (where) => {
+    if (where === 'Both sites') return 'pink';
+    if (where === 'Haunting Hutt') return 'purple';
+    return ''; // Scary City alone: the base tag style is already neon green
+  };
+
   // Brand wordmark (text, not an image — no logo file to hotlink).
   function brandmark(cls) {
     return h('a', { class: cls || 'brandmark', href: '/', 'aria-label': WH.brand.name + ' home' },
@@ -104,7 +114,6 @@
     { label: 'Locations', short: 'Locations', href: '/locations.html', page: 'locations' },
     { label: 'Vouchers', short: 'Vouchers', href: '/vouchers.html', page: 'vouchers' },
     { label: 'Why Choose Us', short: 'Why Us', href: '/why.html', page: 'why' },
-    { label: 'Leaderboards', short: 'Leaderboards', href: '/leaderboards.html', page: 'leaderboards' },
     { label: 'FAQ', short: 'FAQ', href: '/faq.html', page: 'faq' },
     { label: 'Contact', short: 'Contact', href: '/contact.html', page: 'contact' },
   ];
@@ -170,7 +179,6 @@
           col('Play', [
             h('a', { href: '/pricing.html', text: 'Pricing & Deals' }),
             h('a', { href: '/locations.html', text: 'Locations' }),
-            h('a', { href: '/leaderboards.html', text: 'Leaderboards' }),
             h('a', { href: '/app/', text: 'Book a slot' }),
           ]),
           col('More', [

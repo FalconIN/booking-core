@@ -1,6 +1,6 @@
 /* The Witching Hour — site content layer (DEMO mock).
-   This is a sales demo: reviews, leaderboard names and scores are FAKE and
-   clearly demo-only (the brief asks for faked reviews + leaderboards). Prices,
+   This is a sales demo: reviews are FAKE and clearly demo-only (the brief
+   asks for faked reviews). Prices,
    deals, hours and addresses are from the public brief; anything unconfirmed
    is marked TODO(verify) in BRIEF.md. No external image URLs — every visual is
    CSS glow or an inline SVG motif built in chrome.js. */
@@ -36,7 +36,7 @@
       addr: 'Unit 30, 23 Blenheim St, Maidstone, Upper Hutt',
       maps: 'https://maps.google.com/?q=Brewtown+Upper+Hutt',
       blurb: 'Two courses under one roof: the family-friendly Classic and the 15+ XXX. Play either, or take on all 26 holes as a Combo.',
-      courses: ['Classic — witches, spiders & skeletons (all ages)', 'XXX — zombies, clowns & catacombs (15+)'],
+      courses: ['Classic course — witches, spiders & skeletons (all ages)', 'XXX course — zombies, clowns & catacombs (15+ only)'],
       hours: [
         { d: 'Mon', h: 'Closed' },
         { d: 'Tue – Thu', h: '11:00 – 20:00' },
@@ -77,24 +77,27 @@
   /* ---- Deals (flat price; window + location drive availability) ------ */
   // available:false renders greyed-out "currently unavailable" (models the
   // real core toggle on these two packages).
+  // Where a deal is playable drives its tag colour everywhere it's shown
+  // (WH.whereTag in chrome.js) — Haunting Hutt purple, Both sites pink —
+  // rather than each deal carrying its own arbitrary colour.
   WH.deals = [
-    { name: 'Family Pass', price: 55, where: 'Both sites', when: null, available: true, tag: 'pink',
+    { name: 'Family Pass', price: 55, where: 'Both sites', when: null, available: true,
       desc: '2 adults + 2 kids. Lollies for the littlies and a half-price 2nd round at Haunting Hutt.' },
-    { name: 'Mates & Dates', price: 100, where: 'Both sites', when: null, available: true, tag: 'purple',
+    { name: 'Mates & Dates', price: 100, where: 'Both sites', when: null, available: true,
       desc: '4 players + 4 drinks (one each). Round up the coven.' },
-    { name: 'Creaky Bones', price: 25, where: 'Both sites', when: '6–7pm daily', available: true, tag: 'orange',
+    { name: 'Creaky Bones', price: 25, where: 'Both sites', when: '6–7pm daily', available: true,
       desc: '1 round + 1 drink. The early-evening special for weary skeletons.' },
-    { name: 'Little Critters', price: 10, where: 'Both sites', when: '3–4pm daily', available: true, tag: 'pink',
+    { name: 'Little Critters', price: 10, where: 'Both sites', when: '3–4pm daily', available: true,
       desc: 'All ages, one spooky hour. Perfect after the school bell tolls.' },
-    { name: 'Wicked Wednesdays', price: 13, where: 'Haunting Hutt', when: 'Wed 1–5pm', available: true, tag: 'purple',
+    { name: 'Wicked Wednesdays', price: 13, where: 'Haunting Hutt', when: 'Wed 1–5pm', available: true,
       desc: 'Midweek curse-breaker. All ages, Upper Hutt only.' },
-    { name: 'Eternal Putters', price: 70, where: 'Haunting Hutt', when: null, available: true, tag: 'orange',
+    { name: 'Eternal Putters', price: 70, where: 'Haunting Hutt', when: null, available: true,
       desc: '2 players, both courses, 2 drinks. Wander all 26 holes.' },
-    { name: 'Happy Gilmore', price: 180, where: 'Haunting Hutt', when: null, available: true, tag: 'pink',
+    { name: 'Happy Gilmore', price: 180, where: 'Haunting Hutt', when: null, available: true,
       desc: '4 players, both courses (26 holes), 8 drinks. Go full send.' },
-    { name: 'Love at First Bite', price: null, where: 'Haunting Hutt', when: null, available: false, tag: 'off',
+    { name: 'Love at First Bite', price: null, where: 'Haunting Hutt', when: null, available: false,
       desc: '2 players, 2 cocktails, 1 pizza. A date to die for.' },
-    { name: 'Hungry Gilmore', price: null, where: 'Haunting Hutt', when: null, available: false, tag: 'off',
+    { name: 'Hungry Gilmore', price: null, where: 'Haunting Hutt', when: null, available: false,
       desc: 'Happy Gilmore + 4 pizzas. Feed the whole crypt.' },
   ];
 
@@ -106,12 +109,13 @@
 
   /* ---- Why choose us -------------------------------------------------- */
   WH.why = [
-    { icon: 'bat', title: 'Two haunted sites', text: 'Upper Hutt and Te Aro. Book either, or play both — one account, one basket.' },
+    { icon: 'pin', title: 'Two haunted sites', text: 'Upper Hutt and Te Aro. Book either, or play both — one account, one basket.' },
     { icon: 'skull', title: 'Glow-in-the-dark', text: 'Blacklight, fog and projections. Not a strobe-free walk in the park, and we mean that.' },
     { icon: 'cocktail', title: 'Fully licensed bar', text: 'Themed cocktails, mocktails and cold ones at the end of your round.' },
-    { icon: 'pumpkin', title: 'Deals for every crew', text: 'Families, mates, dates and corporate ghouls — there is a pass with your name carved on it.' },
+    { icon: 'ticket', title: 'Deals for every crew', text: 'Families, mates, dates and corporate ghouls — there is a pass with your name carved on it.' },
     { icon: 'ghost', title: 'Walk-ins welcome', text: 'Booked out your coven? Pop in. Bookings just guarantee your slot.' },
-    { icon: 'trophy', title: 'Leaderboards', text: 'One low round and your name haunts the board forever. Or at least until someone beats it.' },
+    { icon: 'gift', title: 'Gift it forward', text: 'Vouchers for any amount, redeemable at either site. Never expire before the grave.' },
+    { icon: 'witch', title: 'Corporate & private hire', text: 'Team-build in the dark, or take over a whole site after close. We quote every enquiry.' },
   ];
 
   /* ---- Reviews (FAKE — demo only) ------------------------------------ */
@@ -122,18 +126,6 @@
     { quote: 'Booked Happy Gilmore for a stag. All 26 holes, 8 drinks, zero survivors. 10/10 would be cursed again.', by: 'Tama, Haunting Hutt', },
     { quote: 'The putters glow. The skeletons move. My six-year-old was obsessed and so was I.', by: 'Megan R.', },
     { quote: 'Walked in on a Wicked Wednesday on a whim, best $13 I have spent in Upper Hutt.', by: 'Deano', },
-  ];
-
-  /* ---- Leaderboards (FAKE — demo only; "one putt from eternal glory") - */
-  WH.boards = [
-    { loc: 'Haunting Hutt', course: 'XXX course', rows: [
-      { name: 'GraveDigger99', score: 31 }, { name: 'Morticia', score: 33 }, { name: 'The Gilmore', score: 34 },
-      { name: 'SpookyPutt', score: 36 }, { name: 'Casper', score: 38 },
-    ] },
-    { loc: 'Scary City', course: '13 holes', rows: [
-      { name: 'TeAroTerror', score: 24 }, { name: 'NightJanet', score: 25 }, { name: 'Boo Radley', score: 27 },
-      { name: 'PinkGhoul', score: 29 }, { name: 'LastCallLarry', score: 30 },
-    ] },
   ];
 
   /* ---- Voucher tiers (shop — fake checkout wired in a later gate) ---- */
@@ -155,14 +147,22 @@
   ];
 
   /* ---- FAQ ------------------------------------------------------------ */
+  // NOTE: the XXX/Combo age rule and the cancellation policy below are still
+  // TODO(verify) with Clay (see BRIEF.md S10 / venue.json "todo") - tracked
+  // there, not in the copy itself, so nothing internal renders on the public
+  // page.
   WH.faq = [
     { q: 'Is it actually scary?', a: 'It is campy, glow-in-the-dark horror — jump-scares and atmosphere, not a haunted house. The Classic course at Haunting Hutt and the whole Scary City course are family friendly. The XXX course is the dark one (zombies, clowns, catacombs) and is 15+ only.' },
-    { q: 'What is the age limit on the XXX course?', a: 'XXX is 15 and over. If anyone in your group is under 15, book the Classic or City course instead, or play the Combo with the grown-ups only.\nTODO(verify): the exact age rule for XXX and Combo with Clay.' },
+    { q: 'What is the age limit on the XXX course?', a: 'XXX is 15 and over. If anyone in your group is under 15, book the Classic or City course instead, or play the Combo with the grown-ups only.' },
     { q: 'Do I need to book?', a: 'Walk-ins are welcome, but booking guarantees your slot — especially for deals with set times (Creaky Bones, Little Critters, Wicked Wednesdays) and for groups.' },
     { q: 'How long is a round?', a: 'Allow 45–60 minutes for a single course, longer for the 26-hole Combo. Last game starts about 30 minutes before close.' },
     { q: 'Can we have a drink?', a: 'Yes — both sites have a fully licensed, themed bar. Several deals include drinks (see Pricing & Deals).' },
     { q: 'Do you do corporate and private hire?', a: 'We do. Corporate Ghouls can be a course + drink per head or a whole-site takeover. Send an enquiry from the Contact page and we will quote you.' },
-    { q: 'What is the cancellation policy?', a: 'Placeholder for the demo: full refund 48+ hours before your slot, none after.\nTODO(verify): the real refund and cancellation policy with Clay.' },
+    { q: 'What is the cancellation policy?', a: 'Full refund if you cancel 48+ hours before your slot; no refund after that (cold feet from the fog doesn’t count).' },
+    { q: 'What should I wear?', a: 'Flat, closed-toe shoes — the courses have ramps, uneven floors and the odd prop to dodge in the dark. Nothing fancy otherwise; it’s mini golf, not a séance.' },
+    { q: 'Is there parking?', a: 'Both sites are in areas with nearby parking. If you need a closer drop-off or have mobility needs, message us on the Contact page before you come in and we’ll sort it out.' },
+    { q: 'Is it wheelchair accessible?', a: 'Tell us on the Contact page before you book and we’ll walk you through step-free routes and what to expect at your chosen site.' },
+    { q: 'What’s the largest group I can book online?', a: 'Up to 20 players per online booking. Bigger than that? Send a Corporate Ghouls enquiry instead and we’ll sort the whole crew.' },
   ];
 
   window.WH = WH;

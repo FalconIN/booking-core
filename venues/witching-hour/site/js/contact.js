@@ -37,7 +37,7 @@
     ),
     h('div', { class: 'field field--row' },
       field('Preferred site', locationSel),
-      field('Preferred date(s)', inp('dates', { type: 'text', placeholder: 'e.g. Fri 31 Oct, evening' }))
+      field('Preferred date', inp('dates', { type: 'date', required: false }))
     ),
     h('div', { class: 'field field--row' },
       field('Group size', inp('group', { type: 'number', min: '1', max: '200', placeholder: 'How many?' })),
@@ -45,12 +45,14 @@
     ),
     field('Drinks / food wanted', inp('catering', { type: 'text', required: false, placeholder: 'e.g. welcome cocktail + pizzas' })),
     field('Message', h('textarea', { name: 'message', required: false, placeholder: 'Anything else we should know? How brave is your team?' })),
+    h('p', { class: 'err hidden', id: 'enquiryErr' }),
     h('button', { class: 'btn btn--primary btn--block', type: 'submit', text: 'Send enquiry (demo)' }),
     h('p', { class: 'form__note', text: 'Demo mock: nothing is emailed. In the real build this lands in the venue’s enquiry inbox.' })
   );
   wrap.append(form);
 
   const val = (n) => (form.querySelector('[name=' + n + ']')?.value ?? '').trim();
+  const errEl = form.querySelector('#enquiryErr');
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -58,9 +60,13 @@
     const email = val('email');
     const loc = locationSel.value;
     if (!name || !email || !loc) {
+      const missing = !name ? 'your name' : !email ? 'your email' : 'a preferred site';
+      errEl.textContent = 'Please fill in ' + missing + ' before sending — it’s marked required above.';
+      errEl.classList.remove('hidden');
       (!name ? form.querySelector('[name=name]') : !email ? form.querySelector('[name=email]') : locationSel).focus();
       return;
     }
+    errEl.classList.add('hidden');
     // Persist the enquiry demo-side so it shows up in the Back Office inbox.
     const siteLabel = { brewtown: 'Haunting Hutt', wgtn_city: 'Scary City', either: 'Either / not sure' }[loc] ?? loc;
     const hireLabel = { course_drink: 'Course + drink per head', whole_venue: 'Whole-venue hire' }[hireSel.value] ?? '';

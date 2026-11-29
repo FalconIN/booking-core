@@ -495,6 +495,7 @@ function bookingDetail(d, { compact = false } = {}) {
     isMultiResource() ? ['Resource', packageResources(b.package_key)] : null,
     ['When', `${whenLabel(b.local_date, b.local_start)} · ${b.duration_min} minutes`],
     ['Guests', `${b.guests_total} (${b.guests_children} children)`],
+    ['Customer', b.customer_name], ['Phone', b.customer_phone], ['Email', b.customer_email],
     ['Total', money(b.total_cents), placeholderTag(b.package_key)],
     ['Paid', money(b.paid_cents)],
     owing > 0 ? ['Balance owing', money(owing)] : null,
@@ -1385,11 +1386,18 @@ const views = {
       el('div', { class: 'stackblock runsheet' }, head('Run sheet', dayLabel(date, { long: true })),
         table([
           { label: 'Time', render: (r) => hhmm(r.local_start) }, { label: 'Ref', key: 'ref' },
+          ...(isMultiResource() ? [{ label: 'Resource', render: (r) => packageResources(r.package_key) }] : []),
           { label: 'Name', key: 'customer_name' },
           { label: 'Phone', key: 'customer_phone' },
           { label: 'Package', key: 'package_name' },
           { label: 'Guests', render: (r) => `${r.guests_total - r.guests_children} adults, ${r.guests_children} children` },
-          { label: 'Arrived', render: (r) => (r.arrived ? pill('paid', 'Arrived') : el('span', { class: 'dim', text: 'Not yet' })) },
+          { label: 'Arrived', render: (r) => r.arrived
+            ? pill('paid', 'Arrived')
+            : el('button', { class: 'sm', type: 'button', text: 'Check in', onclick: async (e) => {
+                e.target.disabled = true;
+                try { await api(`/bookings/${r.id}/arrived`, { method: 'POST' }); } catch { /* row just won't update */ }
+                route();
+              } }) },
           { label: 'Notes', key: 'notes' }, { label: 'Dietary', key: 'dietary_notes' },
           { label: 'On arrival', render: (r) => money(r.collect_on_arrival_cents), num: true },
         ], rs.run_sheet, { emptyText: 'Nothing booked that day.' })),

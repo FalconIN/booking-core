@@ -69,6 +69,20 @@
       return rec;
     },
     listVouchers() { return read().vouchers; },
+    findVoucherByCode(code) {
+      const needle = (code || '').trim().toUpperCase();
+      if (!needle) return null;
+      return read().vouchers.find((v) => v.code === needle) ?? null;
+    },
+    setVoucherRedeemed(vchId, redeemed) {
+      const d = read();
+      const rec = d.vouchers.find((v) => v.id === vchId);
+      if (!rec) return null;
+      rec.redeemed = !!redeemed;
+      rec.redeemedAt = redeemed ? Date.now() : null;
+      write(d);
+      return rec;
+    },
 
     /* ---- Demo housekeeping ------------------------------------------ */
     clear() { memory = { enquiries: [], vouchers: [] }; try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } },

@@ -187,7 +187,7 @@ function experienceOpt(s, pkg) {
   },
     el('div', { style: 'display:flex;justify-content:space-between;gap:10px;align-items:baseline' },
       el('span', { class: 'name', text: name }),
-      el('span', { class: 'price', text: off ? 'POA' : priceLabel(pkg) })),
+      el('span', { class: 'price', text: off ? '—' : priceLabel(pkg) })),
     sub ? el('span', { class: 'sub', text: sub }) : null,
     tags.childNodes.length ? tags : null);
 }
@@ -376,7 +376,7 @@ function stepExtras(s, def, n) {
     body.push(el('label', { class: 'ticket-row', style: 'cursor:pointer' },
       el('div', { style: 'display:flex;gap:12px;align-items:flex-start' },
         el('input', { type: 'checkbox', checked: on, style: 'margin-top:4px;width:18px;height:18px;accent-color:var(--neon)',
-          onchange: (e) => flow.setAddon(key, e.target.checked ? [{ variant_key: ad.variants[0].key, quantity: 1 }] : []) }),
+          onchange: (e) => { flow.setAddon(key, e.target.checked ? [{ variant_key: ad.variants[0].key, quantity: 1 }] : []); render(); } }),
         el('div', {}, el('div', { class: 't-name', text: ad.name }), el('div', { class: 't-price', text: addonDesc(key) }))),
       el('span', { class: 'price', style: 'font-size:1.1rem', text: money(ad.unit_price_cents) })));
   }
@@ -452,16 +452,59 @@ function payView(s) {
     return body;
   }
   if (s.countdown.text) body.push(el('p', { class: 'countdown' + (s.countdown.calm ? '' : ' is-urgent'), text: `Your slot is held for ${s.countdown.text}.` }));
-  body.push(el('p', { class: 'muted mt-s', text: `Amount due now: ${money(s.payment?.amount_cents ?? s.quote?.charge_now_cents ?? s.quote?.total_cents ?? 0)}` }));
+  body.push(el('p', { class: 'muted mt-s amount-due', text: `Amount due now: ${money(s.payment?.amount_cents ?? s.quote?.charge_now_cents ?? s.quote?.total_cents ?? 0)}` }));
   if (clientConfig.payments_adapter === 'fake') {
     body.push(el('div', { class: 'notice mt-s', text: 'Demo mode: no real card is charged. This button stands in for the card form and confirms the booking exactly as a real payment webhook would.' }));
-    body.push(el('button', { class: 'btn btn--primary btn--block mt-m', type: 'button', disabled: ui.paying, onclick: demoPay }, ui.paying ? 'Conjuring…' : 'Pay now (demo)'));
+    body.push(el('button', { class: 'btn btn--primary btn--block mt-m pay-btn', type: 'button', disabled: ui.paying, onclick: demoPay }, ui.paying ? 'Conjuring…' : 'Pay now (demo)'));
   } else {
     body.push(el('div', { id: 'payment-element', class: 'mt-s' }));
   }
   body.push(el('button', { class: 'btn btn--ghost btn--sm mt-s', type: 'button', onclick: async () => { await flow.abandon(); openStep('when'); } }, 'Release my slot'));
-  if (s.error) body.push(el('div', { class: 'notice', text: s.error.message }));
+  if (s.error) body.push(el('div', { class: 'notice pay-error', text: s.error.message }));
   return body;
+}
+
+// The pay step re-renders on every countdown tick (every second) because
+// flow.js emits 'state' on each tick. Tearing down and recreating the whole
+// subtree that often risks dropping an in-flight click on "Pay now" (or, for
+// a real payments adapter, unmounting its live #payment-element). Once
+// mounted for a given expired/adapter state, later ticks only patch the
+// countdown text, amount-due text, and pay button label/disabled state in
+// place instead of rebuilding.
+let payMount = null;
+function renderPayStep(s, steps) {
+  const sameShape = payMount && payMount.expired === !!s.expired && payMount.adapter === clientConfig.payments_adapter;
+  if (!sameShape) {
+    const node = el('div', { class: 'flow-step is-open' }, el('div', { class: 'flow-step__body' }, ...payView(s)));
+    steps.replaceChildren(rail(s), node);
+    payMount = {
+      expired: !!s.expired,
+      adapter: clientConfig.payments_adapter,
+      countdownEl: node.querySelector('.countdown'),
+      amountEl: node.querySelector('.amount-due'),
+      payBtn: node.querySelector('.pay-btn'),
+      errorEl: node.querySelector('.pay-error'),
+    };
+    return;
+  }
+  if (payMount.countdownEl && s.countdown.text) {
+    payMount.countdownEl.textContent = `Your slot is held for ${s.countdown.text}.`;
+    payMount.countdownEl.className = 'countdown' + (s.countdown.calm ? '' : ' is-urgent');
+  }
+  if (payMount.amountEl) {
+    payMount.amountEl.textContent = `Amount due now: ${money(s.payment?.amount_cents ?? s.quote?.charge_now_cents ?? s.quote?.total_cents ?? 0)}`;
+  }
+  if (payMount.payBtn) {
+    payMount.payBtn.disabled = ui.paying;
+    payMount.payBtn.textContent = ui.paying ? 'Conjuring…' : 'Pay now (demo)';
+  }
+  const wantError = s.error ? s.error.message : null;
+  if (wantError !== (payMount.errorEl?.textContent ?? null)) {
+    // Error appeared, disappeared or changed since the last mount: rebuild
+    // (rare - not tick-driven) so it stays correct without hand-rolled diffing.
+    payMount = null;
+    renderPayStep(s, steps);
+  }
 }
 async function demoPay() {
   ui.paying = true;
@@ -523,7 +566,9 @@ function confirmedView(s) {
   const path = document.createElementNS(NS, 'path'); path.setAttribute('d', 'M15 24l6 6 12-13'); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round');
   tick.append(circle, path);
 
-  row('Reference', b.ref, 'conf__ref');
+  const refBadge = el('div', { class: 'conf__refbadge' },
+    el('p', { class: 'conf__refcap', text: 'Show this at the door' }),
+    el('p', { class: 'conf__refbig', text: b.ref }));
   row('Site', ui.location?.name ?? '');
   row('When', whenLabel(b.local_date, b.local_start));
   row('Players', String(b.guests.total));
@@ -542,10 +587,11 @@ function confirmedView(s) {
     el('div', { class: 'conf__mark' }, tick),
     el('h2', { class: 'h-lg glow-green', text: "You're booked. Mwahaha." }),
     el('p', { class: 'lead', style: 'margin-inline:auto', text: `Quote ${b.ref} if you need us. A confirmation email is on its way (well — it would be, if this weren't a demo).` }),
+    refBadge,
     dl,
     el('div', { style: 'display:flex;gap:12px;justify-content:center;flex-wrap:wrap' },
       el('a', { class: 'btn btn--primary', href: '/' }, 'Back to the site'),
-      el('a', { class: 'btn btn--ghost', href: '/leaderboards.html' }, 'See the leaderboards')),
+      el('a', { class: 'btn btn--ghost', href: '/vouchers.html' }, 'Gift a fright')),
     peek)];
 }
 
@@ -580,10 +626,11 @@ function paintAll() {
   if (!s.ready) { steps.replaceChildren(rollingLine('Opening the gates…')); summary.replaceChildren(); return; }
 
   if (s.step === 'pay') {
-    steps.replaceChildren(rail(s), el('div', { class: 'flow-step is-open' }, el('div', { class: 'flow-step__body' }, ...payView(s))));
+    renderPayStep(s, steps);
     summary.replaceChildren(...cartView(s));
     return;
   }
+  payMount = null; // leaving the pay step: next visit gets a fresh mount
 
   const defs = stepsFor(s);
   const nodes = defs.map((def, i) => {

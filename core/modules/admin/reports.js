@@ -24,7 +24,7 @@ export async function dailyRunSheet(pool, ctx, localDate) {
   // reach them, and whether they are already here. `duration_min` is here so
   // the overview can work out peak occupancy from the same rows.
   const { rows } = await pool.query(
-    `SELECT b.ref, b.local_start, b.package_key, b.duration_min, b.guests_total, b.guests_children,
+    `SELECT b.id, b.ref, b.local_start, b.package_key, b.duration_min, b.guests_total, b.guests_children,
             b.notes, b.dietary_notes, b.pricing_snapshot, b.arrived_at,
             c.name AS customer_name, c.phone_e164 AS customer_phone
        FROM bookings b JOIN customers c ON c.id = b.customer_id
@@ -32,6 +32,7 @@ export async function dailyRunSheet(pool, ctx, localDate) {
     [localDate, ACTIVE_STATES]
   );
   return rows.map((r) => ({
+    id: r.id,
     ref: r.ref,
     localStart: r.local_start.slice(0, 5),
     packageKey: r.package_key,
