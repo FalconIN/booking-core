@@ -269,6 +269,14 @@ function calendarView(s) {
   if (!ui.calMonth) {
     const base = s.selection.local_date ? s.selection.local_date.split('-').map(Number) : [now.getFullYear(), now.getMonth() + 1];
     ui.calMonth = { y: base[0], m: base[1] - 1 };
+    // Nothing bookable left this month (e.g. the 30th is a closed Monday)?
+    // Open on next month so the first view isn't a wall of greyed-out days.
+    if (!s.selection.local_date) {
+      const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      let anyLeft = false;
+      for (let d = now.getDate(); d <= last && !anyLeft; d++) anyLeft = openDays.has(CAL_WK[new Date(now.getFullYear(), now.getMonth(), d).getDay()]);
+      if (!anyLeft) ui.calMonth = now.getMonth() === 11 ? { y: now.getFullYear() + 1, m: 0 } : { y: now.getFullYear(), m: now.getMonth() + 1 };
+    }
   }
   const { y, m } = ui.calMonth;
   const startOffset = (new Date(y, m, 1).getDay() + 6) % 7; // Monday-first
@@ -380,7 +388,7 @@ function stepExtras(s, def, n) {
         el('div', {}, el('div', { class: 't-name', text: ad.name }), el('div', { class: 't-price', text: addonDesc(key) }))),
       el('span', { class: 'price', style: 'font-size:1.1rem', text: money(ad.unit_price_cents) })));
   }
-  body.push(el('p', { class: 'muted mt-s', style: 'font-size:0.84rem', text: 'Optional. Add-on prices are placeholders for the demo.' }));
+  body.push(el('p', { class: 'muted mt-s', style: 'font-size:0.84rem', text: 'Optional.' }));
   body.push(continueBtn('Continue', true, () => advance(s, 'extras')));
   const chosen = s.selection.addons.map((a) => s.config.addons.find((x) => x.key === a.addon_key)?.name).filter(Boolean);
   return stepShell(s, def, n, body, chosen.length ? chosen.join(', ') : 'None');

@@ -11,14 +11,13 @@
   WH.brand = {
     name: 'The Witching Hour',
     tagline: 'Glow-in-the-dark haunted mini golf',
-    email: 'boo@thewitchinghour.co.nz', // TODO(verify) — not in brief
-    phone: '04 666 0000', // TODO(verify) — placeholder
-    phoneHref: 'tel:+6446660000',
-    socials: {
-      instagram: 'https://instagram.com/thewitchinghour',
-      facebook: 'https://facebook.com/thewitchinghour',
-      tiktok: 'https://tiktok.com/@thewitchinghour',
-    },
+    // Real public address (from thewitchinghour.co.nz, 2026-11-29). No public
+    // phone or verified social handles, so those are left empty and the
+    // footer/contact page simply don't render them. TODO(verify) with Clay.
+    email: 'clay@thewitchinghour.co.nz',
+    phone: '',
+    phoneHref: '',
+    socials: {},
     handle: '@thewitchinghour',
     rating: '4.9',
     reviews: '140',
